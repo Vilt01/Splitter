@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Splitter;
 using Splitter.Services;
 using System.Text;
-using YmlSplitter;
 using YmlSplitter.Services;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -98,7 +97,8 @@ app.MapPost("/api/split", (SplitRequest req, TempStorage storage) =>
         {
             DefaultPrice = string.IsNullOrWhiteSpace(req.DefaultPrice) ? null : req.DefaultPrice.Trim(),
             DefaultQuantity = string.IsNullOrWhiteSpace(req.DefaultQuantity) ? null : req.DefaultQuantity.Trim(),
-            QuantityTag = string.IsNullOrWhiteSpace(req.QuantityTag) ? null : req.QuantityTag.Trim()
+            QuantityTag = string.IsNullOrWhiteSpace(req.QuantityTag) ? null : req.QuantityTag.Trim(),
+            SplitMode = string.IsNullOrWhiteSpace(req.SplitMode) ? "original" : req.SplitMode
         });
         return Results.Json(result);
     }
@@ -108,17 +108,21 @@ app.MapPost("/api/split", (SplitRequest req, TempStorage storage) =>
     }
 });
 
-app.MapGet("/api/download/{sessionId}", (string sessionId, TempStorage storage) =>
+app.MapGet("/api/download/{sessionId}/{fileName}", (string sessionId, string fileName, TempStorage storage) =>
 {
     if (string.IsNullOrEmpty(sessionId) || sessionId.Contains("..") || sessionId.Contains('/') || sessionId.Contains('\\'))
+        return Results.BadRequest();
+
+    if (string.IsNullOrEmpty(fileName) || fileName.Contains("..") || fileName.Contains('/') || fileName.Contains('\\'))
         return Results.BadRequest();
 
     var dir = Path.Combine(storage.Root, sessionId);
     if (!Directory.Exists(dir)) return Results.NotFound();
 
-    var zip = Directory.GetFiles(dir, "foxweld_split_*.zip").FirstOrDefault();
-    if (zip == null) return Results.NotFound();
-    return Results.File(zip, "application/zip", Path.GetFileName(zip));
+    var path = Path.Combine(dir, fileName);
+    if (!System.IO.File.Exists(path)) return Results.NotFound();
+
+    return Results.File(path, "application/zip", fileName);
 });
 
 app.Run();

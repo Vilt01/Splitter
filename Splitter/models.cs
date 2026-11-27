@@ -5,6 +5,13 @@ public record CategoryInfo(int Id, string Name, int? ParentId);
 public record RootCategoryInfo(int Id, string Name, int ChildCount, int OfferCount);
 public record EmptyRootCategory(int Id, string Name, int ChildCount);
 
+public class UniqueParamInfo
+{
+    public string Name { get; set; } = "";
+    public int Count { get; set; }
+    public List<string> Examples { get; set; } = new();
+}
+
 public class AnalysisResult
 {
     public int TotalOffers { get; set; }
@@ -16,13 +23,15 @@ public class AnalysisResult
     public int TotalRootCategories { get; set; }
     public List<RootCategoryInfo> RootCategories { get; set; } = new();
     public List<EmptyRootCategory> EmptyRootCategories { get; set; } = new();
+    public List<UniqueParamInfo> UniqueParams { get; set; } = new();
 }
 
 public class SplitOptions
 {
     public string? DefaultPrice { get; set; }
     public string? DefaultQuantity { get; set; }
-    public string? QuantityTag { get; set; } // count | quantity | stock
+    public string? QuantityTag { get; set; }
+    public string SplitMode { get; set; } = "original";
 }
 
 public class SplitFileReport
@@ -32,6 +41,7 @@ public class SplitFileReport
     public string RootCategoryName { get; set; } = "";
     public int ChildCategoryCount { get; set; }
     public int OfferCount { get; set; }
+    public int ParamsCoveredAt { get; set; }
 }
 
 public class SplitResult
@@ -41,11 +51,13 @@ public class SplitResult
     public int OrphanOffers { get; set; }
     public bool OrphansFileCreated { get; set; }
     public int OffersWithEmptyPriceInResult { get; set; }
-    public string ZipFileName { get; set; } = "";
+    public List<string> ZipFileNames { get; set; } = new();
+    public string SplitMode { get; set; } = "";
 }
 
 public record SplitRequest(
     string SessionId,
     string? DefaultPrice,
     string? DefaultQuantity,
-    string? QuantityTag);
+    string? QuantityTag,
+    string SplitMode);

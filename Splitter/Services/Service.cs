@@ -1,5 +1,4 @@
 ﻿using Splitter;
-using Splitter.Services;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -99,6 +98,7 @@ public static class Service
         var children = new Dictionary<int, List<int>>();
         var roots = new List<int>();
         var offerCountByCat = new Dictionary<int, int>();
+        var uniqueParams = new Dictionary<string, UniqueParamInfo>();
 
         using (var fs = File.OpenRead(filePath))
         using (var sr = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true))
@@ -160,6 +160,25 @@ public static class Service
                     var raw = BufferElement(reader);
                     var el = XElement.Parse(raw);
 
+                    foreach (var p in el.Elements("param"))
+                    {
+                        var pName = p.Attribute("name")?.Value;
+                        if (!string.IsNullOrEmpty(pName))
+                        {
+                            if (!uniqueParams.TryGetValue(pName, out var info))
+                            {
+                                info = new UniqueParamInfo { Name = pName };
+                                uniqueParams[pName] = info;
+                            }
+                            info.Count++;
+                            var val = p.Value.Trim();
+                            if (!string.IsNullOrEmpty(val) && info.Examples.Count < 3 && !info.Examples.Contains(val))
+                            {
+                                info.Examples.Add(val);
+                            }
+                        }
+                    }
+
                     var catIdStr = el.Element("categoryId")?.Value.Trim();
                     int? catId = int.TryParse(catIdStr, out var c) ? c : null;
 
@@ -191,6 +210,7 @@ public static class Service
 
         result.TotalCategories = categories.Count;
         result.TotalRootCategories = roots.Count;
+        result.UniqueParams = uniqueParams.Values.ToList();
 
         foreach (var rootId in roots)
         {
@@ -302,6 +322,9 @@ public static class Service
         }
 
         var offersPerRoot = new Dictionary<int, int>();
+        var rootOffersRaw = new Dictionary<int, List<string>>();
+        foreach (var rootId in roots) rootOffersRaw[rootId] = new List<string>();
+        var orphanOffersRaw = new List<string>();
         var orphans = 0;
 
         using (var fs = File.OpenRead(filePath))
@@ -317,135 +340,54 @@ public static class Service
                     var el = XElement.Parse(raw);
                     var catIdStr = el.Element("categoryId")?.Value.Trim();
                     int? catId = int.TryParse(catIdStr, out var c) ? c : null;
+
                     if (catId.HasValue && catToRoot.TryGetValue(catId.Value, out var rootId))
-                        offersPerRoot[rootId] = offersPerRoot.GetValueOrDefault(rootId) + 1;
-                    else
-                        orphans++;
-                    continue;
-                }
-                reader.Read();
-            }
-        }
-
-        var writers = new Dictionary<int, XmlWriter>();
-        var fileNames = new Dictionary<int, string>();
-        var filePaths = new Dictionary<int, string>();
-        var fileOfferCount = new Dictionary<int, int>();
-
-        foreach (var rootId in roots)
-        {
-            if (offersPerRoot.GetValueOrDefault(rootId) == 0) continue;
-
-            var cat = categoriesById[rootId];
-            var baseName = $"{rootId}_{Translit.ToFilenamePart(cat.Name)}";
-            var fileName = $"{baseName}.xml";
-            var fullPath = Path.Combine(outputDir, fileName);
-            var suffix = 1;
-            while (File.Exists(fullPath))
-            {
-                fileName = $"{baseName}_{suffix}.xml";
-                fullPath = Path.Combine(outputDir, fileName);
-                suffix++;
-            }
-
-            var stream = new FileStream(fullPath, FileMode.Create, FileAccess.Write);
-            var writer = XmlWriter.Create(stream, FileWriterSettings());
-            writers[rootId] = writer;
-            fileNames[rootId] = fileName;
-            filePaths[rootId] = fullPath;
-            fileOfferCount[rootId] = 0;
-
-            WriteHeader(writer, ymlDate, shopChildren, categories, rootBranches[rootId]);
-        }
-
-        XmlWriter? orphanWriter = null;
-        string? orphanPath = null;
-        if (orphans > 0)
-        {
-            orphanPath = Path.Combine(outputDir, "_orphans.xml");
-            var stream = new FileStream(orphanPath, FileMode.Create, FileAccess.Write);
-            orphanWriter = XmlWriter.Create(stream, FileWriterSettings());
-            var allIds = new HashSet<int>(categoriesById.Keys);
-            WriteHeader(orphanWriter, ymlDate, shopChildren, categories, allIds);
-        }
-
-        var priceEmptyInResult = 0;
-        var hasDefaultPrice = !string.IsNullOrWhiteSpace(options.DefaultPrice);
-        var hasDefaultQty = !string.IsNullOrWhiteSpace(options.DefaultQuantity);
-        var hasQtyTag = !string.IsNullOrWhiteSpace(options.QuantityTag);
-
-        using (var fs = File.OpenRead(filePath))
-        using (var sr = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true))
-        using (var reader = XmlReader.Create(sr, ReaderSettings()))
-        {
-            SkipToOffers(reader);
-            while (!reader.EOF && !(reader.NodeType == XmlNodeType.EndElement && reader.LocalName == "offers"))
-            {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "offer")
-                {
-                    var raw = BufferElement(reader);
-                    var el = XElement.Parse(raw);
-                    var catIdStr = el.Element("categoryId")?.Value.Trim();
-                    int? catId = int.TryParse(catIdStr, out var c) ? c : null;
-                    int? rootId = (catId.HasValue && catToRoot.TryGetValue(catId.Value, out var r)) ? r : null;
-
-                    var target = (rootId.HasValue && writers.TryGetValue(rootId.Value, out var w)) ? w : orphanWriter;
-                    if (target == null) continue;
-
-                    var hasExistingQty = el.Element("count") != null
-                                       || el.Element("quantity") != null
-                                       || el.Element("stock") != null;
-
-                    var priceEl = el.Element("price");
-                    var priceEmpty = priceEl == null || string.IsNullOrWhiteSpace(priceEl.Value);
-                    if (priceEmpty && !hasDefaultPrice) priceEmptyInResult++;
-
-                    using (var srOffer = new StringReader(raw))
-                    using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
                     {
-                        offerReader.MoveToContent();
-                        WriteOfferStreaming(target, offerReader, options, hasExistingQty,
-                            hasDefaultPrice, hasDefaultQty, hasQtyTag);
+                        offersPerRoot[rootId] = offersPerRoot.GetValueOrDefault(rootId) + 1;
+                        rootOffersRaw[rootId].Add(raw);
                     }
-
-                    if (rootId.HasValue) fileOfferCount[rootId.Value] = fileOfferCount.GetValueOrDefault(rootId.Value) + 1;
+                    else
+                    {
+                        orphans++;
+                        orphanOffersRaw.Add(raw);
+                    }
                     continue;
                 }
                 reader.Read();
             }
         }
 
-        foreach (var writer in writers.Values)
+        var zipFileNames = new List<string>();
+        var paramsCoveredAtMap = new Dictionary<int, int>();
+        foreach (var rootId in roots) paramsCoveredAtMap[rootId] = 0;
+
+        int priceEmptyInResult = 0;
+
+        if (options.SplitMode == "original" || options.SplitMode == "both")
         {
-            writer.WriteRaw("\n");
-            writer.WriteEndElement();
-            writer.WriteRaw("\n");
-            writer.WriteEndElement();
-            writer.WriteRaw("\n");
-            writer.WriteEndElement();
-            writer.Dispose();
+            var zip = CreateZip("original", outputDir, ymlDate, shopChildren, categories, categoriesById, roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out var emptyPrice);
+            zipFileNames.Add(zip);
+            priceEmptyInResult = emptyPrice;
         }
-        if (orphanWriter != null)
+        if (options.SplitMode == "optimized" || options.SplitMode == "both")
         {
-            orphanWriter.WriteRaw("\n");
-            orphanWriter.WriteEndElement();
-            orphanWriter.WriteRaw("\n");
-            orphanWriter.WriteEndElement();
-            orphanWriter.WriteRaw("\n");
-            orphanWriter.WriteEndElement();
-            orphanWriter.Dispose();
+            var zip = CreateZip("optimized", outputDir, ymlDate, shopChildren, categories, categoriesById, roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out var emptyPrice);
+            zipFileNames.Add(zip);
+            priceEmptyInResult = emptyPrice;
         }
 
         var result = new SplitResult
         {
             OrphanOffers = orphans,
             OrphansFileCreated = orphans > 0,
-            OffersWithEmptyPriceInResult = priceEmptyInResult
+            OffersWithEmptyPriceInResult = priceEmptyInResult,
+            SplitMode = options.SplitMode,
+            ZipFileNames = zipFileNames
         };
 
         foreach (var rootId in roots)
         {
-            if (!filePaths.ContainsKey(rootId))
+            if (offersPerRoot.GetValueOrDefault(rootId) == 0)
             {
                 result.EmptyRootCategories.Add(new EmptyRootCategory(
                     rootId, categoriesById[rootId].Name, rootBranches[rootId].Count - 1));
@@ -453,27 +395,202 @@ public static class Service
             }
             result.Files.Add(new SplitFileReport
             {
-                FileName = fileNames[rootId],
+                FileName = $"{rootId}_{Translit.ToFilenamePart(categoriesById[rootId].Name)}.xml",
                 RootCategoryId = rootId,
                 RootCategoryName = categoriesById[rootId].Name,
                 ChildCategoryCount = rootBranches[rootId].Count - 1,
-                OfferCount = fileOfferCount[rootId]
+                OfferCount = rootOffersRaw[rootId].Count,
+                ParamsCoveredAt = paramsCoveredAtMap[rootId]
             });
         }
 
-        var zipName = $"foxweld_split_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
+        return result;
+    }
+
+    private static string CreateZip(
+        string mode,
+        string outputDir,
+        string? ymlDate,
+        List<string> shopChildren,
+        List<CategoryInfo> categories,
+        Dictionary<int, CategoryInfo> categoriesById,
+        List<int> roots,
+        Dictionary<int, HashSet<int>> rootBranches,
+        Dictionary<int, List<string>> rootOffersRaw,
+        List<string> orphanOffersRaw,
+        Dictionary<int, int> offersPerRoot,
+        SplitOptions options,
+        Dictionary<int, int> paramsCoveredAtMap,
+        out int priceEmptyInResult)
+    {
+        priceEmptyInResult = 0;
+        bool isOptimized = (mode == "optimized");
+        var zipName = $"foxweld_split_{mode}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
         var zipPath = Path.Combine(outputDir, zipName);
+
+        bool hasDefaultPrice = !string.IsNullOrWhiteSpace(options.DefaultPrice);
+        bool hasDefaultQty = !string.IsNullOrWhiteSpace(options.DefaultQuantity);
+        bool hasQtyTag = !string.IsNullOrWhiteSpace(options.QuantityTag);
+
         using (var zipStream = File.Create(zipPath))
         using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create))
         {
-            foreach (var path in filePaths.Values)
-                archive.CreateEntryFromFile(path, Path.GetFileName(path));
-            if (orphanPath != null && File.Exists(orphanPath))
-                archive.CreateEntryFromFile(orphanPath, Path.GetFileName(orphanPath));
-        }
-        result.ZipFileName = zipName;
+            foreach (var rootId in roots)
+            {
+                if (offersPerRoot.GetValueOrDefault(rootId) == 0) continue;
 
-        return result;
+                var cat = categoriesById[rootId];
+                var baseName = $"{rootId}_{Translit.ToFilenamePart(cat.Name)}";
+                var fileName = $"{baseName}.xml";
+
+                var entry = archive.CreateEntry(fileName, CompressionLevel.Optimal);
+                using (var entryStream = entry.Open())
+                using (var writer = XmlWriter.Create(entryStream, FileWriterSettings()))
+                {
+                    WriteHeader(writer, ymlDate, shopChildren, categories, rootBranches[rootId]);
+
+                    var offersList = rootOffersRaw[rootId];
+                    if (isOptimized)
+                    {
+                        var optResult = OptimizeOffersOrder(offersList);
+                        offersList = optResult.SortedOffers;
+                        paramsCoveredAtMap[rootId] = optResult.ParamsCoveredAt;
+                    }
+
+                    foreach (var raw in offersList)
+                    {
+                        var el = XElement.Parse(raw);
+                        var hasExistingQty = el.Element("count") != null || el.Element("quantity") != null || el.Element("stock") != null;
+                        var priceEl = el.Element("price");
+                        var priceEmpty = priceEl == null || string.IsNullOrWhiteSpace(priceEl.Value);
+                        if (priceEmpty && !hasDefaultPrice) priceEmptyInResult++;
+
+                        using (var srOffer = new StringReader(raw))
+                        using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
+                        {
+                            offerReader.MoveToContent();
+                            WriteOfferStreaming(writer, offerReader, options, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
+                        }
+                    }
+
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                }
+            }
+
+            if (orphanOffersRaw.Count > 0)
+            {
+                var entry = archive.CreateEntry("_orphans.xml", CompressionLevel.Optimal);
+                using (var entryStream = entry.Open())
+                using (var writer = XmlWriter.Create(entryStream, FileWriterSettings()))
+                {
+                    var allIds = new HashSet<int>(categoriesById.Keys);
+                    WriteHeader(writer, ymlDate, shopChildren, categories, allIds);
+
+                    foreach (var raw in orphanOffersRaw)
+                    {
+                        var el = XElement.Parse(raw);
+                        var hasExistingQty = el.Element("count") != null || el.Element("quantity") != null || el.Element("stock") != null;
+                        var priceEl = el.Element("price");
+                        var priceEmpty = priceEl == null || string.IsNullOrWhiteSpace(priceEl.Value);
+                        if (priceEmpty && !hasDefaultPrice) priceEmptyInResult++;
+
+                        using (var srOffer = new StringReader(raw))
+                        using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
+                        {
+                            offerReader.MoveToContent();
+                            WriteOfferStreaming(writer, offerReader, options, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
+                        }
+                    }
+
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                    writer.WriteRaw("\n");
+                    writer.WriteEndElement();
+                }
+            }
+        }
+        return zipName;
+    }
+
+    private static (List<string> SortedOffers, int ParamsCoveredAt) OptimizeOffersOrder(List<string> offers)
+    {
+        if (offers.Count == 0) return (offers, 0);
+
+        var parsedOffers = new List<(string Raw, HashSet<string> Params)>();
+        var uncovered = new HashSet<string>();
+
+        foreach (var raw in offers)
+        {
+            var el = XElement.Parse(raw);
+            var pSet = new HashSet<string>();
+            foreach (var p in el.Elements("param"))
+            {
+                var pName = p.Attribute("name")?.Value;
+                if (!string.IsNullOrEmpty(pName))
+                {
+                    pSet.Add(pName);
+                    uncovered.Add(pName);
+                }
+            }
+            parsedOffers.Add((raw, pSet));
+        }
+
+        var sorted = new List<string>();
+        var used = new bool[parsedOffers.Count];
+
+        while (uncovered.Count > 0)
+        {
+            int bestIdx = -1;
+            int maxGain = -1;
+
+            for (int i = 0; i < parsedOffers.Count; i++)
+            {
+                if (used[i]) continue;
+
+                int gain = 0;
+                foreach (var p in parsedOffers[i].Params)
+                {
+                    if (uncovered.Contains(p)) gain++;
+                }
+
+                if (gain > maxGain)
+                {
+                    maxGain = gain;
+                    bestIdx = i;
+                }
+
+                if (maxGain == uncovered.Count) break;
+            }
+
+            if (bestIdx == -1 || maxGain == 0) break;
+
+            used[bestIdx] = true;
+            sorted.Add(parsedOffers[bestIdx].Raw);
+
+            foreach (var p in parsedOffers[bestIdx].Params)
+            {
+                uncovered.Remove(p);
+            }
+        }
+
+        int coveredAt = sorted.Count;
+
+        for (int i = 0; i < parsedOffers.Count; i++)
+        {
+            if (!used[i])
+            {
+                sorted.Add(parsedOffers[i].Raw);
+            }
+        }
+
+        return (sorted, coveredAt);
     }
 
     private static void WriteHeader(XmlWriter writer, string? ymlDate, List<string> shopChildren,
