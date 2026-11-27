@@ -1,0 +1,434 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>YML Splitter</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+            margin: 0;
+            background: #f3f4f6;
+            color: #1f2937;
+        }
+
+        .wrap {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        h1, h2, h3 {
+            margin: 0 0 16px;
+        }
+
+        h1 {
+            font-size: 22px;
+        }
+
+        h2 {
+            font-size: 18px;
+            margin-top: 24px;
+        }
+
+        h3 {
+            font-size: 15px;
+            margin-top: 16px;
+        }
+
+        .card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.06);
+        }
+
+        .dropzone {
+            border: 2px dashed #9ca3af;
+            border-radius: 8px;
+            padding: 32px;
+            text-align: center;
+            color: #6b7280;
+            cursor: pointer;
+            transition: border-color .15s, background .15s;
+        }
+
+            .dropzone.hover {
+                border-color: #3b82f6;
+                background: #eff6ff;
+                color: #1d4ed8;
+            }
+
+            .dropzone.has-file {
+                border-color: #10b981;
+                background: #ecfdf5;
+                color: #065f46;
+            }
+
+        .row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+
+        label {
+            font-size: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        input[type="text"], select, input[type="file"] {
+            padding: 8px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button {
+            padding: 9px 18px;
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+            button:disabled {
+                background: #9ca3af;
+                cursor: default;
+            }
+
+            button.secondary {
+                background: #6b7280;
+            }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        th, td {
+            padding: 6px 8px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        th {
+            background: #f9fafb;
+            font-weight: 600;
+        }
+
+        .num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .muted {
+            color: #6b7280;
+            font-size: 13px;
+        }
+
+        .error {
+            color: #b91c1c;
+            background: #fee2e2;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-top: 12px;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .tag-empty {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .tag-ok {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .tag-orphan {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .stat {
+            background: #f9fafb;
+            padding: 12px;
+            border-radius: 6px;
+        }
+
+            .stat .v {
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            .stat .l {
+                font-size: 12px;
+                color: #6b7280;
+            }
+
+        a.download {
+            display: inline-block;
+            padding: 10px 20px;
+            background: #059669;
+            color: #fff;
+            text-decoration: none;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-top: 12px;
+        }
+
+            a.download:hover {
+                background: #047857;
+            }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #d1d5db;
+            border-top-color: #2563eb;
+            border-radius: 50%;
+            animation: spin .7s linear infinite;
+            vertical-align: middle;
+            margin-right: 6px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+            <h1>YML / XML Splitter</h1>
+            <p class="muted">Нарезка крупных YML-фидов по корневым категориям.</p>
+        </div>
+        <div class="card" id="stepUpload">
+            <h2>Шаг 1 — Загрузка</h2>
+            <div class="dropzone" id="dropzone">
+                <div>Перетащите YML/XML файл сюда</div>
+                <div class="muted" style="margin-top:6px">или кликните для выбора</div>
+            </div>
+            <input type="file" id="fileInput" accept=".xml,.yml,application/xml,text/xml" class="hidden">
+            <div class="row">
+                <label>
+                    Кодировка
+                    <select id="encoding">
+                        <option value="auto">Автоопределение из XML-декларации</option>
+                        <option value="utf-8">UTF-8</option>
+                        <option value="windows-1251">Windows-1251</option>
+                    </select>
+                </label>
+                <button id="btnUpload" disabled>Загрузить и проанализировать</button>
+            </div>
+            <div id="uploadError" class="error hidden"></div>
+        </div>
+        <div class="card hidden" id="stepAnalyze">
+            <h2>Шаг 2 — Анализ</h2>
+            <div id="analyzeStats"></div>
+            <div id="analyzeRootTable"></div>
+            <div id="analyzeEmptyTable"></div>
+            <h3>Параметры заполнения пустых значений</h3>
+            <p class="muted">Оставьте поле пустым, чтобы не заполнять. Заполнение применится только к пустым/отсутствующим тегам.</p>
+            <div class="row">
+                <label>
+                    Цена по умолчанию
+                    <input type="text" id="defaultPrice" placeholder="10">
+                </label>
+                <label>
+                    Количество по умолчанию
+                    <input type="text" id="defaultQuantity" placeholder="10">
+                </label>
+                <label>
+                    Тег количества
+                    <select id="quantityTag">
+                        <option value="count">count</option>
+                        <option value="quantity">quantity</option>
+                        <option value="stock">stock</option>
+                    </select>
+                </label>
+                <button id="btnSplit">Нарезать</button>
+            </div>
+            <div id="splitError" class="error hidden"></div>
+            <div id="splitProgress" class="hidden" style="margin-top:12px"><span class="spinner"></span>Идёт нарезка, это может занять время…</div>
+        </div>
+        <div class="card hidden" id="stepResult">
+            <h2>Шаг 3 — Результат</h2>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+    <script>
+(() => {
+  let sessionId = null;
+  let file = null;
+  const $ = id => document.getElementById(id);
+  const dz = $('dropzone'), fi = $('fileInput');
+  const btnUpload = $('btnUpload'), btnSplit = $('btnSplit');
+
+  dz.addEventListener('click', () => fi.click());
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('hover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('hover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('hover');
+    if (e.dataTransfer.files.length) pickFile(e.dataTransfer.files[0]);
+  });
+  fi.addEventListener('change', () => { if (fi.files.length) pickFile(fi.files[0]); });
+
+  function pickFile(f) {
+    file = f;
+    dz.classList.add('has-file');
+    dz.textContent = `Выбран: ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)`;
+    btnUpload.disabled = false;
+  }
+  function showError(elId, msg) { const el = $(elId); el.textContent = msg; el.classList.remove('hidden'); }
+  function clearError(elId) { $(elId).classList.add('hidden'); }
+
+  btnUpload.addEventListener('click', async () => {
+    if (!file) return;
+    clearError('uploadError');
+    btnUpload.disabled = true;
+    btnUpload.textContent = 'Загрузка…';
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('encoding', $('encoding').value);
+      const resp = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Ошибка загрузки');
+      sessionId = data.sessionId;
+      renderAnalysis(data.analysis, data.encoding);
+      $('stepAnalyze').classList.remove('hidden');
+      $('stepResult').classList.add('hidden');
+    } catch (e) {
+      showError('uploadError', e.message);
+    } finally {
+      btnUpload.textContent = 'Загрузить и проанализировать';
+      btnUpload.disabled = false;
+    }
+  });
+
+  function renderAnalysis(a, enc) {
+    $('analyzeStats').innerHTML = `
+      <div class="stats">
+        <div class="stat"><div class="v">${a.totalOffers.toLocaleString('ru')}</div><div class="l">Всего офферов</div></div>
+        <div class="stat"><div class="v">${a.totalCategories.toLocaleString('ru')}</div><div class="l">Всего категорий</div></div>
+        <div class="stat"><div class="v">${a.totalRootCategories}</div><div class="l">Корневых категорий</div></div>
+        <div class="stat"><div class="v">${a.offersWithEmptyPrice.toLocaleString('ru')}</div><div class="l">Пустая цена</div></div>
+        <div class="stat"><div class="v">${a.offersWithMissingQuantity.toLocaleString('ru')}</div><div class="l">Нет тега количества</div></div>
+        <div class="stat"><div class="v">${a.orphanOffers.toLocaleString('ru')}</div><div class="l">Осиротевших офферов</div></div>
+        <div class="stat"><div class="v">${enc}</div><div class="l">Кодировка входа</div></div>
+      </div>`;
+    let rows = a.rootCategories.map(r => `
+      <tr><td>${r.id}</td><td>${esc(r.name)}</td><td class="num">${r.childCount}</td>
+      <td class="num">${r.offerCount}</td><td><span class="tag tag-ok">файл будет создан</span></td></tr>`).join('');
+    $('analyzeRootTable').innerHTML = `
+      <h3>Непустые корневые категории</h3>
+      <table><thead><tr><th>ID</th><th>Название</th><th class="num">Дочерних</th><th class="num">Товаров</th><th>Статус</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="muted">Нет</td></tr>'}</tbody></table>`;
+    let emptyRows = a.emptyRootCategories.map(r => `
+      <tr><td>${r.id}</td><td>${esc(r.name)}</td><td class="num">${r.childCount}</td>
+      <td class="num">0</td><td><span class="tag tag-empty">пропущено (0 товаров)</span></td></tr>`).join('');
+    $('analyzeEmptyTable').innerHTML = a.emptyRootCategories.length ? `
+      <h3>Пустые корневые категории (файл не создаётся)</h3>
+      <table><thead><tr><th>ID</th><th>Название</th><th class="num">Дочерних</th><th class="num">Товаров</th><th>Статус</th></tr></thead>
+      <tbody>${emptyRows}</tbody></table>` : '';
+  }
+
+  btnSplit.addEventListener('click', async () => {
+    if (!sessionId) return;
+    clearError('splitError');
+    btnSplit.disabled = true;
+    $('splitProgress').classList.remove('hidden');
+    try {
+      const body = {
+        sessionId,
+        defaultPrice: $('defaultPrice').value,
+        defaultQuantity: $('defaultQuantity').value,
+        quantityTag: $('quantityTag').value
+      };
+      const resp = await fetch('/api/split', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Ошибка нарезки');
+      renderResult(data);
+      $('stepResult').classList.remove('hidden');
+      $('stepResult').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      showError('splitError', e.message);
+    } finally {
+      btnSplit.disabled = false;
+      $('splitProgress').classList.add('hidden');
+    }
+  });
+
+  function renderResult(r) {
+    const filesRows = r.files.map(f => `
+      <tr><td><code>${esc(f.fileName)}</code></td><td>${f.rootCategoryId}</td>
+      <td>${esc(f.rootCategoryName)}</td><td class="num">${f.childCategoryCount}</td>
+      <td class="num">${f.offerCount}</td></tr>`).join('');
+    const emptyRows = r.emptyRootCategories.map(e => `
+      <tr><td>${e.id}</td><td>${esc(e.name)}</td><td class="num">${e.childCount}</td>
+      <td><span class="tag tag-empty">пропущено</span></td></tr>`).join('');
+    let html = `
+      <div class="stats">
+        <div class="stat"><div class="v">${r.files.length}</div><div class="l">Файлов создано</div></div>
+        <div class="stat"><div class="v">${r.emptyRootCategories.length}</div><div class="l">Пустых корневых</div></div>
+        <div class="stat"><div class="v">${r.orphanOffers}</div><div class="l">Осиротевших офферов</div></div>
+        <div class="stat"><div class="v">${r.offersWithEmptyPriceInResult}</div><div class="l">С пустой ценой в результате</div></div>
+      </div>`;
+    if (r.orphanOffers > 0) html += `<p><span class="tag tag-orphan">_orphans.xml</span> — ${r.orphanOffers} офферов без валидного &lt;categoryId&gt;.</p>`;
+    html += `
+      <h3>Созданные файлы</h3>
+      <table><thead><tr><th>Файл</th><th>ID</th><th>Название</th><th class="num">Дочерних</th><th class="num">Товаров</th></tr></thead>
+      <tbody>${filesRows || '<tr><td colspan="5" class="muted">Нет</td></tr>'}</tbody></table>`;
+    if (r.emptyRootCategories.length) html += `
+      <h3>Пустые корневые категории (файл не создан)</h3>
+      <table><thead><tr><th>ID</th><th>Название</th><th class="num">Дочерних</th><th>Статус</th></tr></thead>
+      <tbody>${emptyRows}</tbody></table>`;
+    html += `<a class="download" href="/api/download/${sessionId}">Скачать ${esc(r.zipFileName)}</a>`;
+    $('resultContent').innerHTML = html;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+})();
+    </script>
+</body>
+</html>

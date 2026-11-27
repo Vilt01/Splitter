@@ -1,0 +1,14 @@
+services:
+  splitter:
+    image: splitter
+    build:
+      context: Splitter
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - yml-tmp:/tmp/yml-splitter
+    restart: unless-stopped
+
+volumes:
+  yml-tmp:
