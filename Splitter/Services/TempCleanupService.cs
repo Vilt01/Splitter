@@ -1,6 +1,6 @@
 ﻿using Splitter.Services;
 
-namespace YmlSplitter.Services;
+namespace Splitter.Services;
 
 public class TempCleanupService : BackgroundService
 {

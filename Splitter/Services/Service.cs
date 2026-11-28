@@ -90,6 +90,50 @@ public static class Service
         throw new InvalidDataException("No <offers> block found");
     }
 
+    // ==== Нормализация param name/value ====
+
+    private static string NormalizeParamName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        var sb = new StringBuilder(name.Length);
+        bool lastWasSpace = false;
+        foreach (var c in name)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (!lastWasSpace) { sb.Append(' '); lastWasSpace = true; }
+            }
+            else
+            {
+                sb.Append(c);
+                lastWasSpace = false;
+            }
+        }
+        return sb.ToString().Trim().TrimEnd(':').TrimEnd();
+    }
+
+    private static string NormalizeParamValue(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var sb = new StringBuilder(value.Length);
+        bool lastWasSpace = false;
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (!lastWasSpace) { sb.Append(' '); lastWasSpace = true; }
+            }
+            else
+            {
+                sb.Append(c);
+                lastWasSpace = false;
+            }
+        }
+        return sb.ToString().Trim();
+    }
+
+    // ==== Analyze ====
+
     public static AnalysisResult Analyze(string filePath, Encoding encoding)
     {
         var result = new AnalysisResult();
@@ -99,6 +143,7 @@ public static class Service
         var roots = new List<int>();
         var offerCountByCat = new Dictionary<int, int>();
         var uniqueParams = new Dictionary<string, UniqueParamInfo>();
+        var artifactAggregation = new Dictionary<(string Type, string Before, string After), int>();
 
         using (var fs = File.OpenRead(filePath))
         using (var sr = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true))
@@ -160,24 +205,44 @@ public static class Service
                     var raw = BufferElement(reader);
                     var el = XElement.Parse(raw);
 
+                    var perOfferDirtyName = new Dictionary<string, string>();
+                    var perOfferDirtyValue = new Dictionary<string, string>();
+                    var perOfferDuplicates = new HashSet<(string Name, string Value)>();
+                    var perOfferSeenParams = new HashSet<(string Name, string Value)>();
+
                     foreach (var p in el.Elements("param"))
                     {
-                        var pName = p.Attribute("name")?.Value;
-                        if (!string.IsNullOrEmpty(pName))
+                        var rawName = p.Attribute("name")?.Value ?? "";
+                        var rawValue = p.Value;
+                        var normName = NormalizeParamName(rawName);
+                        var normValue = NormalizeParamValue(rawValue);
+
+                        if (!string.IsNullOrEmpty(normName))
                         {
-                            if (!uniqueParams.TryGetValue(pName, out var info))
+                            if (!uniqueParams.TryGetValue(normName, out var info))
                             {
-                                info = new UniqueParamInfo { Name = pName };
-                                uniqueParams[pName] = info;
+                                info = new UniqueParamInfo { Name = normName };
+                                uniqueParams[normName] = info;
                             }
                             info.Count++;
-                            var val = p.Value.Trim();
-                            if (!string.IsNullOrEmpty(val) && info.Examples.Count < 3 && !info.Examples.Contains(val))
-                            {
-                                info.Examples.Add(val);
-                            }
+                            if (!string.IsNullOrEmpty(normValue) && info.Examples.Count < 3 && !info.Examples.Contains(normValue))
+                                info.Examples.Add(normValue);
                         }
+
+                        if (rawName != normName && !perOfferDirtyName.ContainsKey(rawName))
+                            perOfferDirtyName[rawName] = normName;
+                        if (rawValue != normValue && !perOfferDirtyValue.ContainsKey(rawValue))
+                            perOfferDirtyValue[rawValue] = normValue;
+                        if (!perOfferSeenParams.Add((normName, normValue)))
+                            perOfferDuplicates.Add((normName, normValue));
                     }
+
+                    foreach (var kv in perOfferDirtyName)
+                        IncArtifact(artifactAggregation, "DirtyName", kv.Key, kv.Value);
+                    foreach (var kv in perOfferDirtyValue)
+                        IncArtifact(artifactAggregation, "DirtyValue", kv.Key, kv.Value);
+                    foreach (var dup in perOfferDuplicates)
+                        IncArtifact(artifactAggregation, "DuplicateInOffer", $"{dup.Name} = {dup.Value}", "—");
 
                     var catIdStr = el.Element("categoryId")?.Value.Trim();
                     int? catId = int.TryParse(catIdStr, out var c) ? c : null;
@@ -211,6 +276,11 @@ public static class Service
         result.TotalCategories = categories.Count;
         result.TotalRootCategories = roots.Count;
         result.UniqueParams = uniqueParams.Values.ToList();
+        result.Artifacts = artifactAggregation
+            .Select(kv => new ArtifactInfo(kv.Key.Type, kv.Key.Before, kv.Key.After, kv.Value))
+            .OrderByDescending(a => a.OfferCount)
+            .ThenBy(a => a.Type)
+            .ToList();
 
         foreach (var rootId in roots)
         {
@@ -236,6 +306,16 @@ public static class Service
 
         return result;
     }
+
+    private static void IncArtifact(
+        Dictionary<(string Type, string Before, string After), int> agg,
+        string type, string before, string after)
+    {
+        var key = (type, before, after);
+        agg[key] = agg.GetValueOrDefault(key) + 1;
+    }
+
+    // ==== Split ====
 
     public static SplitResult Split(string filePath, string outputDir, Encoding encoding, SplitOptions options)
     {
@@ -357,6 +437,7 @@ public static class Service
             }
         }
 
+        var ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var zipFileNames = new List<string>();
         var paramsCoveredAtMap = new Dictionary<int, int>();
         foreach (var rootId in roots) paramsCoveredAtMap[rootId] = 0;
@@ -365,15 +446,26 @@ public static class Service
 
         if (options.SplitMode == "original" || options.SplitMode == "both")
         {
-            var zip = CreateZip("original", outputDir, ymlDate, shopChildren, categories, categoriesById, roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out var emptyPrice);
+            var zip = CreateZip("original", ts, outputDir, ymlDate, shopChildren, categories, categoriesById,
+                roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out priceEmptyInResult);
             zipFileNames.Add(zip);
-            priceEmptyInResult = emptyPrice;
         }
         if (options.SplitMode == "optimized" || options.SplitMode == "both")
         {
-            var zip = CreateZip("optimized", outputDir, ymlDate, shopChildren, categories, categoriesById, roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out var emptyPrice);
+            // both + BothWithPatch:false -> optimized; both + BothWithPatch:true -> optimized_patched
+            var secondMode = options.SplitMode == "both"
+                ? (options.BothWithPatch ? "optimized_patched" : "optimized")
+                : "optimized";
+
+            var zip = CreateZip(secondMode, ts, outputDir, ymlDate, shopChildren, categories, categoriesById,
+                roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out priceEmptyInResult);
             zipFileNames.Add(zip);
-            priceEmptyInResult = emptyPrice;
+        }
+        else if (options.SplitMode == "optimized_patched")
+        {
+            var zip = CreateZip("optimized_patched", ts, outputDir, ymlDate, shopChildren, categories, categoriesById,
+                roots, rootBranches, rootOffersRaw, orphanOffersRaw, offersPerRoot, options, paramsCoveredAtMap, out priceEmptyInResult);
+            zipFileNames.Add(zip);
         }
 
         var result = new SplitResult
@@ -409,6 +501,7 @@ public static class Service
 
     private static string CreateZip(
         string mode,
+        string timestamp,
         string outputDir,
         string? ymlDate,
         List<string> shopChildren,
@@ -424,8 +517,14 @@ public static class Service
         out int priceEmptyInResult)
     {
         priceEmptyInResult = 0;
-        bool isOptimized = (mode == "optimized");
-        var zipName = $"foxweld_split_{mode}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
+        bool applyPatches = (mode == "optimized_patched");
+        bool isOptimized = (mode == "optimized" || mode == "optimized_patched");
+
+        HashSet<string>? excludedNorm = applyPatches
+            ? new HashSet<string>(options.ExcludedParams.Select(NormalizeParamName), StringComparer.Ordinal)
+            : null;
+
+        var zipName = $"foxweld_split_{mode}_{timestamp}.zip";
         var zipPath = Path.Combine(outputDir, zipName);
 
         bool hasDefaultPrice = !string.IsNullOrWhiteSpace(options.DefaultPrice);
@@ -450,6 +549,14 @@ public static class Service
                     WriteHeader(writer, ymlDate, shopChildren, categories, rootBranches[rootId]);
 
                     var offersList = rootOffersRaw[rootId];
+
+                    if (applyPatches)
+                    {
+                        offersList = offersList
+                            .Select(r => PatchOfferElement(r, excludedNorm!))
+                            .ToList();
+                    }
+
                     if (isOptimized)
                     {
                         var optResult = OptimizeOffersOrder(offersList);
@@ -469,7 +576,8 @@ public static class Service
                         using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
                         {
                             offerReader.MoveToContent();
-                            WriteOfferStreaming(writer, offerReader, options, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
+                            WriteOfferStreaming(writer, offerReader, options, applyPatches, excludedNorm,
+                                hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
                         }
                     }
 
@@ -503,7 +611,8 @@ public static class Service
                         using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
                         {
                             offerReader.MoveToContent();
-                            WriteOfferStreaming(writer, offerReader, options, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
+                            WriteOfferStreaming(writer, offerReader, options, applyPatches, excludedNorm,
+                                hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
                         }
                     }
 
@@ -517,6 +626,60 @@ public static class Service
             }
         }
         return zipName;
+    }
+
+    private static string PatchOfferElement(string rawXml, HashSet<string> excludedNorm)
+    {
+        XElement el;
+        try
+        {
+            el = XElement.Parse(rawXml, LoadOptions.PreserveWhitespace);
+        }
+        catch
+        {
+            return rawXml;
+        }
+
+        var seen = new HashSet<(string Name, string Value)>();
+        var toRemove = new List<XElement>();
+
+        foreach (var p in el.Elements("param").ToList())
+        {
+            if (p.HasElements) { toRemove.Add(p); continue; }
+            var nameAttr = p.Attribute("name");
+            if (nameAttr == null) continue;
+
+            var normName = NormalizeParamName(nameAttr.Value);
+            var normValue = NormalizeParamValue(p.Value);
+
+            if (excludedNorm.Contains(normName)) { toRemove.Add(p); continue; }
+            if (!seen.Add((normName, normValue))) { toRemove.Add(p); continue; }
+
+            nameAttr.Value = normName;
+            p.Value = normValue;
+        }
+
+        foreach (var r in toRemove)
+        {
+            var prev = r.PreviousNode;
+            if (prev is XText prevText && string.IsNullOrWhiteSpace(prevText.Value))
+                prevText.Remove();
+            r.Remove();
+        }
+
+        var sb = new StringBuilder();
+        using (var xw = XmlWriter.Create(sb, new XmlWriterSettings
+        {
+            OmitXmlDeclaration = true,
+            Indent = false,
+            NewLineHandling = NewLineHandling.None,
+            CheckCharacters = false,
+            CloseOutput = false
+        }))
+        {
+            el.Save(xw);
+        }
+        return sb.ToString();
     }
 
     private static (List<string> SortedOffers, int ParamsCoveredAt) OptimizeOffersOrder(List<string> offers)
@@ -626,8 +789,18 @@ public static class Service
         writer.WriteStartElement("offers");
     }
 
+    private static void FlushPending(XmlWriter writer, StringBuilder pending)
+    {
+        if (pending.Length > 0)
+        {
+            writer.WriteWhitespace(pending.ToString());
+            pending.Clear();
+        }
+    }
+
     private static void WriteOfferStreaming(
         XmlWriter writer, XmlReader reader, SplitOptions options,
+        bool applyPatches, HashSet<string>? excludedNorm,
         bool hasExistingQty, bool hasDefaultPrice, bool hasDefaultQty, bool hasQtyTag)
     {
         writer.WriteRaw("\n");
@@ -653,6 +826,9 @@ public static class Service
         bool priceWritten = false;
         bool qtyInserted = false;
 
+        StringBuilder? pendingWs = applyPatches ? new StringBuilder() : null;
+        HashSet<(string, string)>? seenParams = applyPatches ? new HashSet<(string, string)>() : null;
+
         while (!reader.EOF)
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.LocalName == "offer") break;
@@ -660,6 +836,38 @@ public static class Service
             if (reader.NodeType == XmlNodeType.Element)
             {
                 var name = reader.LocalName;
+
+                if (name == "param" && applyPatches)
+                {
+                    pendingWs!.Clear();
+
+                    var rawName = reader.GetAttribute("name") ?? "";
+                    string content;
+                    try
+                    {
+                        content = reader.ReadElementContentAsString();
+                    }
+                    catch (XmlException)
+                    {
+                        try { reader.Skip(); } catch { }
+                        continue;
+                    }
+
+                    var normName = NormalizeParamName(rawName);
+                    var normValue = NormalizeParamValue(content);
+
+                    if (excludedNorm!.Contains(normName)) continue;
+                    if (!seenParams!.Add((normName, normValue))) continue;
+
+                    writer.WriteRaw("\n   ");
+                    writer.WriteStartElement("param");
+                    writer.WriteAttributeString("name", normName);
+                    writer.WriteString(normValue);
+                    writer.WriteEndElement();
+                    continue;
+                }
+
+                if (applyPatches) FlushPending(writer, pendingWs!);
 
                 if (name == "price")
                 {
@@ -709,6 +917,17 @@ public static class Service
                 continue;
             }
 
+            if (applyPatches)
+            {
+                if (reader.NodeType == XmlNodeType.Whitespace || reader.NodeType == XmlNodeType.SignificantWhitespace)
+                {
+                    pendingWs!.Append(reader.Value);
+                    reader.Read();
+                    continue;
+                }
+                FlushPending(writer, pendingWs!);
+            }
+
             switch (reader.NodeType)
             {
                 case XmlNodeType.Whitespace:
@@ -723,6 +942,8 @@ public static class Service
             }
             reader.Read();
         }
+
+        if (applyPatches) FlushPending(writer, pendingWs!);
 
         if (!priceWritten && hasDefaultPrice)
         {

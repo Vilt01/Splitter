@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Splitter;
 using Splitter.Services;
 using System.Text;
-using YmlSplitter.Services;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
@@ -78,6 +77,11 @@ app.MapPost("/api/split", (SplitRequest req, TempStorage storage) =>
     if (string.IsNullOrEmpty(req.SessionId) || req.SessionId.Contains("..") || req.SessionId.Contains('/') || req.SessionId.Contains('\\'))
         return Results.BadRequest(new { error = "Некорректный sessionId" });
 
+    var validModes = new[] { "original", "optimized", "optimized_patched", "both" };
+    var mode = (req.SplitMode ?? "").Trim();
+    if (!validModes.Contains(mode))
+        return Results.BadRequest(new { error = "Некорректный splitMode. Допустимо: original, optimized, optimized_patched, both" });
+
     var dir = Path.Combine(storage.Root, req.SessionId);
     var inputPath = Path.Combine(dir, "input.xml");
     if (!File.Exists(inputPath))
@@ -98,7 +102,9 @@ app.MapPost("/api/split", (SplitRequest req, TempStorage storage) =>
             DefaultPrice = string.IsNullOrWhiteSpace(req.DefaultPrice) ? null : req.DefaultPrice.Trim(),
             DefaultQuantity = string.IsNullOrWhiteSpace(req.DefaultQuantity) ? null : req.DefaultQuantity.Trim(),
             QuantityTag = string.IsNullOrWhiteSpace(req.QuantityTag) ? null : req.QuantityTag.Trim(),
-            SplitMode = string.IsNullOrWhiteSpace(req.SplitMode) ? "original" : req.SplitMode
+            SplitMode = mode,
+            ExcludedParams = req.ExcludedParams ?? new List<string>(),
+            BothWithPatch = req.BothWithPatch
         });
         return Results.Json(result);
     }

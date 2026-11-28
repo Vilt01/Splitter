@@ -4,6 +4,7 @@ public record CategoryInfo(int Id, string Name, int? ParentId);
 
 public record RootCategoryInfo(int Id, string Name, int ChildCount, int OfferCount);
 public record EmptyRootCategory(int Id, string Name, int ChildCount);
+public record ArtifactInfo(string Type, string Before, string After, int OfferCount);
 
 public class UniqueParamInfo
 {
@@ -24,6 +25,7 @@ public class AnalysisResult
     public List<RootCategoryInfo> RootCategories { get; set; } = new();
     public List<EmptyRootCategory> EmptyRootCategories { get; set; } = new();
     public List<UniqueParamInfo> UniqueParams { get; set; } = new();
+    public List<ArtifactInfo> Artifacts { get; set; } = new();
 }
 
 public class SplitOptions
@@ -32,6 +34,8 @@ public class SplitOptions
     public string? DefaultQuantity { get; set; }
     public string? QuantityTag { get; set; }
     public string SplitMode { get; set; } = "original";
+    public List<string> ExcludedParams { get; set; } = new();
+    public bool BothWithPatch { get; set; } = false;
 }
 
 public class SplitFileReport
@@ -60,4 +64,6 @@ public record SplitRequest(
     string? DefaultPrice,
     string? DefaultQuantity,
     string? QuantityTag,
-    string SplitMode);
+    string SplitMode,
+    List<string>? ExcludedParams = null,
+    bool BothWithPatch = false);
