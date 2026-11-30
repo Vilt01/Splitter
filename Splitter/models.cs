@@ -4,13 +4,35 @@ public record CategoryInfo(int Id, string Name, int? ParentId);
 
 public record RootCategoryInfo(int Id, string Name, int ChildCount, int OfferCount);
 public record EmptyRootCategory(int Id, string Name, int ChildCount);
-public record ArtifactInfo(string Type, string Before, string After, int OfferCount);
 
 public class UniqueParamInfo
 {
     public string Name { get; set; } = "";
     public int Count { get; set; }
     public List<string> Examples { get; set; } = new();
+}
+
+// Заменяет ArtifactInfo — три раздельных списка для раздельного отчёта
+public class NameFixInfo
+{
+    public string Before { get; set; } = "";
+    public string After { get; set; } = "";
+    public int OfferCount { get; set; }
+}
+
+public class ValueFixInfo
+{
+    public string ParamName { get; set; } = "";
+    public string Before { get; set; } = "";
+    public string After { get; set; } = "";
+    public int OfferCount { get; set; }
+}
+
+public class DuplicateCutInfo
+{
+    public string ParamName { get; set; } = "";
+    public string Value { get; set; } = "";
+    public int CutCount { get; set; }
 }
 
 public class AnalysisResult
@@ -25,7 +47,11 @@ public class AnalysisResult
     public List<RootCategoryInfo> RootCategories { get; set; } = new();
     public List<EmptyRootCategory> EmptyRootCategories { get; set; } = new();
     public List<UniqueParamInfo> UniqueParams { get; set; } = new();
-    public List<ArtifactInfo> Artifacts { get; set; } = new();
+
+    // Новые раздельные отчёты о лечении
+    public List<NameFixInfo> NameFixes { get; set; } = new();
+    public List<ValueFixInfo> ValueFixes { get; set; } = new();
+    public List<DuplicateCutInfo> DuplicateCuts { get; set; } = new();
 }
 
 public class SplitOptions

@@ -4,370 +4,61 @@
     <meta charset="utf-8">
     <title>YML Splitter</title>
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, Segoe UI, Roboto, sans-serif;
-            margin: 0;
-            background: #f3f4f6;
-            color: #1f2937;
-        }
-
-        .wrap {
-            max-width: 960px;
-            margin: 0 auto;
-            padding: 24px;
-        }
-
-        h1, h2, h3 {
-            margin: 0 0 16px;
-        }
-
-        h1 {
-            font-size: 22px;
-        }
-
-        h2 {
-            font-size: 18px;
-            margin-top: 24px;
-        }
-
-        h3 {
-            font-size: 15px;
-            margin-top: 16px;
-        }
-
-        .card {
-            background: #fff;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 16px;
-            box-shadow: 0 1px 3px rgba(0,0,0,.06);
-        }
-
-        .dropzone {
-            border: 2px dashed #9ca3af;
-            border-radius: 8px;
-            padding: 32px;
-            text-align: center;
-            color: #6b7280;
-            cursor: pointer;
-            transition: border-color .15s, background .15s;
-        }
-
-            .dropzone.hover {
-                border-color: #3b82f6;
-                background: #eff6ff;
-                color: #1d4ed8;
-            }
-
-            .dropzone.has-file {
-                border-color: #10b981;
-                background: #ecfdf5;
-                color: #065f46;
-            }
-
-        .row {
-            display: flex;
-            gap: 12px;
-            align-items: center;
-            margin-top: 16px;
-            flex-wrap: wrap;
-        }
-
-        label {
-            font-size: 14px;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        input[type="text"], select, input[type="file"] {
-            padding: 8px 10px;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            font-size: 14px;
-        }
-
-        button {
-            padding: 9px 18px;
-            background: #2563eb;
-            color: #fff;
-            border: none;
-            border-radius: 6px;
-            font-size: 14px;
-            cursor: pointer;
-        }
-
-            button:disabled {
-                background: #9ca3af;
-                cursor: default;
-            }
-
-            button.secondary {
-                background: #6b7280;
-            }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-
-        th, td {
-            padding: 6px 8px;
-            text-align: left;
-            border-bottom: 1px solid #e5e7eb;
-            word-break: break-word;
-            overflow-wrap: anywhere;
-            white-space: normal;
-        }
-
-        th {
-            background: #f9fafb;
-            font-weight: 600;
-        }
-
-        .num {
-            text-align: right;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .muted {
-            color: #6b7280;
-            font-size: 13px;
-        }
-
-        .error {
-            color: #b91c1c;
-            background: #fee2e2;
-            padding: 10px;
-            border-radius: 6px;
-            font-size: 14px;
-            margin-top: 12px;
-        }
-
-        .tag {
-            display: inline-block;
-            padding: 2px 8px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 600;
-        }
-
-        .tag-empty {
-            background: #fef3c7;
-            color: #92400e;
-        }
-
-        .tag-ok {
-            background: #d1fae5;
-            color: #065f46;
-        }
-
-        .tag-orphan {
-            background: #fee2e2;
-            color: #991b1b;
-        }
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-
-        .stat {
-            background: #f9fafb;
-            padding: 12px;
-            border-radius: 6px;
-        }
-
-            .stat .v {
-                font-size: 20px;
-                font-weight: 700;
-            }
-
-            .stat .l {
-                font-size: 12px;
-                color: #6b7280;
-            }
-
-        a.download, button.download {
-            display: inline-block;
-            padding: 10px 20px;
-            background: #059669;
-            color: #fff;
-            text-decoration: none;
-            border-radius: 6px;
-            font-size: 14px;
-            border: none;
-            cursor: pointer;
-            font-family: inherit;
-        }
-
-            a.download:hover, button.download:hover {
-                background: #047857;
-            }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .spinner {
-            display: inline-block;
-            width: 16px;
-            height: 16px;
-            border: 2px solid #d1d5db;
-            border-top-color: #2563eb;
-            border-radius: 50%;
-            animation: spin .7s linear infinite;
-            vertical-align: middle;
-            margin-right: 6px;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        .accordion {
-            border: 1px solid #e5e7eb;
-            border-radius: 6px;
-            margin-top: 16px;
-            margin-bottom: 16px;
-        }
-
-        .accordion-header {
-            padding: 10px 14px;
-            background: #f9fafb;
-            cursor: pointer;
-            font-weight: 600;
-            font-size: 14px;
-            user-select: none;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-radius: 6px;
-            gap: 12px;
-        }
-
-            .accordion-header:hover {
-                background: #f3f4f6;
-            }
-
-        .accordion-content {
-            display: none;
-            padding: 14px;
-            border-top: 1px solid #e5e7eb;
-            max-height: 260px;
-            overflow-y: auto;
-        }
-
-        .accordion.open .accordion-content {
-            display: block;
-        }
-
-        .accordion-icon {
-            transition: transform 0.2s;
-            display: inline-block;
-            margin-right: 6px;
-            font-size: 12px;
-        }
-
-        .accordion.open .accordion-icon {
-            transform: rotate(90deg);
-        }
-
-        /* поиск в аккордеоне параметров */
-        .param-search-wrapper {
-            display: none;
-            padding: 10px 14px;
-            background: #fff;
-            border-top: 1px solid #e5e7eb;
-            gap: 6px;
-            align-items: center;
-        }
-
-        .accordion.open .param-search-wrapper {
-            display: flex;
-        }
-
-        .param-search-wrapper + .accordion-content {
-            border-top: none;
-        }
-
-        .param-search-wrapper input[type="text"] {
-            flex: 1;
-            padding: 6px 10px;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            font-size: 13px;
-        }
-
-        .param-search-wrapper button {
-            padding: 6px 12px;
-            background: #e5e7eb;
-            color: #374151;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 16px;
-            line-height: 1;
-            font-weight: bold;
-            min-width: 32px;
-        }
-
-            .param-search-wrapper button:hover {
-                background: #d1d5db;
-            }
-
-        /* запрет обрезки названий свойств */
-        .param-row {
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-            cursor: pointer;
-            font-weight: normal;
-            margin-bottom: 6px;
-        }
-
-            .param-row input[type="checkbox"] {
-                margin-top: 3px;
-                flex-shrink: 0;
-            }
-
-            .param-row span {
-                line-height: 1.4;
-                word-break: break-word;
-                overflow-wrap: anywhere;
-                white-space: normal;
-            }
-
-        #paramsContent ol {
-            margin: 0;
-            padding-left: 24px;
-        }
-
-        #paramsContent li {
-            word-break: break-word;
-            overflow-wrap: anywhere;
-            white-space: normal;
-        }
-
-        /* подблок "Дополнительная настройка второго архива" */
-        #bothSubBlock {
-            margin-left: 24px;
-            padding: 10px 12px;
-            background: #f9fafb;
-            border-radius: 6px;
-            border: 1px solid #e5e7eb;
-            width: 100%;
-            max-width: 720px;
-        }
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f3f4f6; color: #1f2937; }
+        .wrap { max-width: 960px; margin: 0 auto; padding: 24px; }
+        h1, h2, h3 { margin: 0 0 16px; }
+        h1 { font-size: 22px; }
+        h2 { font-size: 18px; margin-top: 24px; }
+        h3 { font-size: 15px; margin-top: 16px; }
+        .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+        .dropzone { border: 2px dashed #9ca3af; border-radius: 8px; padding: 32px; text-align: center; color: #6b7280; cursor: pointer; transition: border-color .15s, background .15s; }
+        .dropzone.hover { border-color: #3b82f6; background: #eff6ff; color: #1d4ed8; }
+        .dropzone.has-file { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+        .row { display: flex; gap: 12px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+        label { font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+        input[type="text"], select, input[type="file"] { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+        button { padding: 9px 18px; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+        button:disabled { background: #9ca3af; cursor: default; }
+        button.secondary { background: #6b7280; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #e5e7eb; word-break: break-word; overflow-wrap: anywhere; white-space: normal; }
+        th { background: #f9fafb; font-weight: 600; }
+        .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .muted { color: #6b7280; font-size: 13px; }
+        .error { color: #b91c1c; background: #fee2e2; padding: 10px; border-radius: 6px; font-size: 14px; margin-top: 12px; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+        .tag-empty { background: #fef3c7; color: #92400e; }
+        .tag-ok { background: #d1fae5; color: #065f46; }
+        .tag-orphan { background: #fee2e2; color: #991b1b; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .stat { background: #f9fafb; padding: 12px; border-radius: 6px; }
+        .stat .v { font-size: 20px; font-weight: 700; }
+        .stat .l { font-size: 12px; color: #6b7280; }
+        a.download, button.download { display: inline-block; padding: 10px 20px; background: #059669; color: #fff; text-decoration: none; border-radius: 6px; font-size: 14px; border: none; cursor: pointer; font-family: inherit; }
+        a.download:hover, button.download:hover { background: #047857; }
+        .hidden { display: none !important; }
+        .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #d1d5db; border-top-color: #2563eb; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 6px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .accordion { border: 1px solid #e5e7eb; border-radius: 6px; margin-top: 16px; margin-bottom: 16px; }
+        .accordion-header { padding: 10px 14px; background: #f9fafb; cursor: pointer; font-weight: 600; font-size: 14px; user-select: none; display: flex; justify-content: space-between; align-items: center; border-radius: 6px; gap: 12px; }
+        .accordion-header:hover { background: #f3f4f6; }
+        .accordion-content { display: none; padding: 14px; border-top: 1px solid #e5e7eb; max-height: 260px; overflow-y: auto; }
+        .accordion.open .accordion-content { display: block; }
+        .accordion-icon { transition: transform 0.2s; display: inline-block; margin-right: 6px; font-size: 12px; }
+        .accordion.open .accordion-icon { transform: rotate(90deg); }
+        .param-search-wrapper { display: none; padding: 10px 14px; background: #fff; border-top: 1px solid #e5e7eb; gap: 6px; align-items: center; }
+        .accordion.open .param-search-wrapper { display: flex; }
+        .param-search-wrapper + .accordion-content { border-top: none; }
+        .param-search-wrapper input[type="text"] { flex: 1; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+        .param-search-wrapper button { padding: 6px 12px; background: #e5e7eb; color: #374151; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1; font-weight: bold; min-width: 32px; }
+        .param-search-wrapper button:hover { background: #d1d5db; }
+        .param-row { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: normal; margin-bottom: 6px; }
+        .param-row input[type="checkbox"] { margin-top: 3px; flex-shrink: 0; }
+        .param-row span { line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: normal; }
+        #paramsContent ol { margin: 0; padding-left: 24px; }
+        #paramsContent li { word-break: break-word; overflow-wrap: anywhere; white-space: normal; }
+        #bothSubBlock { margin-left: 24px; padding: 10px 12px; background: #f9fafb; border-radius: 6px; border: 1px solid #e5e7eb; width: 100%; max-width: 720px; }
     </style>
 </head>
 <body>
@@ -414,17 +105,33 @@
                 </div>
                 <div class="param-search-wrapper">
                     <input type="text" id="paramSearch" placeholder="Поиск по названию или номеру (например: Вес или 752)...">
-                    <button type="button" id="btnClearParamSearch" title="Очистить поиск">×</button>
+                    <button type="button" id="btnClearParamSearch" title="Очистить поиск">&times;</button>
                 </div>
                 <div class="accordion-content" id="paramsContent"></div>
             </div>
 
-            <div id="artifactsAccordion" class="accordion hidden">
-                <div class="accordion-header" id="artifactsAccordionHeader">
-                    <span><span class="accordion-icon" id="artifactsArrow">▶</span> Обнаружены артефакты и дубли в &lt;param&gt; (<span id="artifactsCount">0</span> шт.)</span>
-                    <button id="btnDownloadArtifacts" class="secondary" style="padding: 4px 10px; font-size: 12px;" onclick="event.stopPropagation();">Скачать отчёт (.txt)</button>
+            <div id="nameFixesAccordion" class="accordion hidden">
+                <div class="accordion-header" id="nameFixesHeader">
+                    <span><span class="accordion-icon" id="nameFixesArrow">▶</span> Исправления в НАЗВАНИИ параметра (<span id="nameFixesCount">0</span> шт.)</span>
+                    <button id="btnDownloadNameFixes" class="secondary" style="padding: 4px 10px; font-size: 12px;" onclick="event.stopPropagation();">Скачать (.txt)</button>
                 </div>
-                <div class="accordion-content" id="artifactsContent"></div>
+                <div class="accordion-content" id="nameFixesContent"></div>
+            </div>
+
+            <div id="valueFixesAccordion" class="accordion hidden">
+                <div class="accordion-header" id="valueFixesHeader">
+                    <span><span class="accordion-icon" id="valueFixesArrow">▶</span> Исправления в ЗНАЧЕНИИ параметра (<span id="valueFixesCount">0</span> шт.)</span>
+                    <button id="btnDownloadValueFixes" class="secondary" style="padding: 4px 10px; font-size: 12px;" onclick="event.stopPropagation();">Скачать (.txt)</button>
+                </div>
+                <div class="accordion-content" id="valueFixesContent"></div>
+            </div>
+
+            <div id="duplicateCutsAccordion" class="accordion hidden">
+                <div class="accordion-header" id="duplicateCutsHeader">
+                    <span><span class="accordion-icon" id="duplicateCutsArrow">▶</span> Удалённые ПОЛНЫЕ ДУБЛИ внутри товаров (<span id="duplicateCutsCount">0</span> шт.)</span>
+                    <button id="btnDownloadDuplicateCuts" class="secondary" style="padding: 4px 10px; font-size: 12px;" onclick="event.stopPropagation();">Скачать (.txt)</button>
+                </div>
+                <div class="accordion-content" id="duplicateCutsContent"></div>
             </div>
 
             <h3>Параметры заполнения пустых значений</h3>
@@ -504,19 +211,15 @@
             let sessionId = null;
             let file = null;
             window.uniqueParams = null;
-            window.artifactList = null;
+            window.nameFixes = null;
+            window.valueFixes = null;
+            window.duplicateCuts = null;
 
             const $ = id => document.getElementById(id);
             const dz = $('dropzone'), fi = $('fileInput');
             const btnUpload = $('btnUpload'), btnSplit = $('btnSplit');
             const modeSelectBlock = $('modeSelectBlock');
             const radioButtons = document.querySelectorAll('input[name="splitMode"]');
-
-            const artifactTypeLabels = {
-                'DirtyName': 'Грязное имя',
-                'DirtyValue': 'Грязное значение',
-                'DuplicateInOffer': 'Полный дубль'
-            };
 
             const splitModeLabels = {
                 'original': 'Только оригинал',
@@ -525,18 +228,37 @@
                 'both': 'Оригинал + Доработанный'
             };
 
+            // Подсветка невидимых символов наглядными текстовыми бейджами
             function visWs(s) {
-                return String(s == null ? '' : s).replace(/\u00A0/g, '␣');
+                return String(s == null ? '' : s)
+                    .replace(/\u00A0/g, '[NBSP]')
+                    .replace(/\u202F/g, '[NNBSP]')
+                    .replace(/\u2009/g, '[THINSP]')
+                    .replace(/\u200B/g, '[ZWSP]')
+                    .replace(/\u200C/g, '[ZWSP]')
+                    .replace(/\u200D/g, '[ZWSP]')
+                    .replace(/\uFEFF/g, '[ZWSP]');
+            }
+
+            function esc(s) {
+                return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            }
+
+            function downloadText(text, filename) {
+                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.click();
+                URL.revokeObjectURL(url);
             }
 
             function updateBothSubBlock() {
                 const selected = document.querySelector('input[name="splitMode"]:checked');
                 const block = $('bothSubBlock');
-                if (selected && selected.value === 'both') {
-                    block.classList.remove('hidden');
-                } else {
-                    block.classList.add('hidden');
-                }
+                if (selected && selected.value === 'both') block.classList.remove('hidden');
+                else block.classList.add('hidden');
             }
 
             function updateSplitButton() {
@@ -570,16 +292,20 @@
 
                 $('paramsAccordion').classList.remove('open');
                 $('paramsArrow').textContent = '▶';
-                $('artifactsAccordion').classList.remove('open');
-                $('artifactsArrow').textContent = '▶';
+                ['nameFixes', 'valueFixes', 'duplicateCuts'].forEach(name => {
+                    $(name + 'Accordion').classList.remove('open');
+                    $(name + 'Accordion').classList.add('hidden');
+                    $(name + 'Arrow').textContent = '▶';
+                });
                 window.uniqueParams = null;
-                window.artifactList = null;
+                window.nameFixes = null;
+                window.valueFixes = null;
+                window.duplicateCuts = null;
             }
 
             function showError(elId, msg) { const el = $(elId); el.textContent = msg; el.classList.remove('hidden'); }
             function clearError(elId) { $(elId).classList.add('hidden'); }
 
-            // Toggle params accordion
             $('paramsAccordionHeader').addEventListener('click', (e) => {
                 if (e.target.closest('button')) return;
                 const acc = $('paramsAccordion');
@@ -587,21 +313,20 @@
                 $('paramsArrow').textContent = acc.classList.contains('open') ? '▼' : '▶';
             });
 
-            // Toggle artifacts accordion
-            $('artifactsAccordionHeader').addEventListener('click', (e) => {
-                if (e.target.closest('button')) return;
-                const acc = $('artifactsAccordion');
-                acc.classList.toggle('open');
-                $('artifactsArrow').textContent = acc.classList.contains('open') ? '▼' : '▶';
+            ['nameFixes', 'valueFixes', 'duplicateCuts'].forEach(name => {
+                $(name + 'Header').addEventListener('click', (e) => {
+                    if (e.target.closest('button')) return;
+                    const acc = $(name + 'Accordion');
+                    acc.classList.toggle('open');
+                    $(name + 'Arrow').textContent = acc.classList.contains('open') ? '▼' : '▶';
+                });
             });
 
-            // Clear excludes
             $('btnClearExcludes').addEventListener('click', (e) => {
                 e.stopPropagation();
                 document.querySelectorAll('input[name="excludeParam"]').forEach(cb => cb.checked = false);
             });
 
-            // Download params .txt
             $('btnDownloadParams').addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (!window.uniqueParams) return;
@@ -610,45 +335,51 @@
                     const examples = p.examples && p.examples.length > 0 ? p.examples.join(", ") : "нет примеров";
                     text += `{param[${p.name}]} — примеры: ${examples} (встречается в ${p.count} товарах)\n`;
                 });
-                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'params_list.txt';
-                a.click();
-                URL.revokeObjectURL(url);
+                downloadText(text, 'params_list.txt');
             });
 
-            // Download artifacts report .txt
-            $('btnDownloadArtifacts').addEventListener('click', (e) => {
+            $('btnDownloadNameFixes').addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (!window.artifactList) return;
-                let text = "Отчёт об артефактах и дублях в <param>:\n\n";
-                text += "Тип артефакта\tБыло в файле\tСтанет после лечения\tТоваров\n";
+                if (!window.nameFixes) return;
+                let text = "Исправления в НАЗВАНИИ параметра (<param name=\"...\">):\n\n";
+                text += "Было\tСтанет\tТоваров\n";
                 text += "-------------------------------------------------------------\n";
-                window.artifactList.forEach(a => {
-                    const typeLabel = artifactTypeLabels[a.type] || a.type;
-                    text += `${typeLabel}\t${a.before}\t${a.after}\t${a.offerCount}\n`;
+                window.nameFixes.forEach(n => {
+                    text += `${visWs(n.before)}\t${visWs(n.after)}\t${n.offerCount}\n`;
                 });
-                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'artifacts_report.txt';
-                a.click();
-                URL.revokeObjectURL(url);
+                downloadText(text, 'name_fixes.txt');
             });
 
-            // ==== Поиск в аккордеоне параметров ====
+            $('btnDownloadValueFixes').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!window.valueFixes) return;
+                let text = "Исправления в ЗНАЧЕНИИ параметра (<param>значение</param>):\n\n";
+                text += "Параметр\tБыло\tСтанет\tТоваров\n";
+                text += "-------------------------------------------------------------\n";
+                window.valueFixes.forEach(v => {
+                    text += `${v.paramName}\t${visWs(v.before)}\t${visWs(v.after)}\t${v.offerCount}\n`;
+                });
+                downloadText(text, 'value_fixes.txt');
+            });
+
+            $('btnDownloadDuplicateCuts').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!window.duplicateCuts) return;
+                let text = "Удалённые ПОЛНЫЕ ДУБЛИ внутри товаров:\n\n";
+                text += "Параметр\tЗначение\tВырезано дублей\n";
+                text += "-------------------------------------------------------------\n";
+                window.duplicateCuts.forEach(d => {
+                    text += `${d.paramName}\t${visWs(d.value)}\t${d.cutCount}\n`;
+                });
+                downloadText(text, 'duplicate_cuts.txt');
+            });
+
             function applyParamFilter() {
                 const input = $('paramSearch');
                 if (!input) return;
                 const q = (input.value || '').trim();
                 const lis = $('paramsContent').querySelectorAll('li[data-index]');
-                if (!q) {
-                    lis.forEach(li => li.style.display = '');
-                    return;
-                }
+                if (!q) { lis.forEach(li => li.style.display = ''); return; }
                 const isNumeric = /^\d+$/.test(q);
                 const qLower = q.toLowerCase();
                 const qNum = isNumeric ? parseInt(q, 10) : null;
@@ -656,11 +387,8 @@
                     const idx = parseInt(li.dataset.index, 10);
                     const nameLower = (li.dataset.name || '').toLowerCase();
                     let match;
-                    if (isNumeric) {
-                        match = (idx === qNum) || nameLower.includes(qLower);
-                    } else {
-                        match = nameLower.includes(qLower);
-                    }
+                    if (isNumeric) match = (idx === qNum) || nameLower.includes(qLower);
+                    else match = nameLower.includes(qLower);
                     li.style.display = match ? '' : 'none';
                 });
             }
@@ -691,7 +419,6 @@
                     renderAnalysis(data.analysis, data.encoding);
                     $('stepAnalyze').classList.remove('hidden');
                     $('stepResult').classList.add('hidden');
-
                     radioButtons.forEach(rb => rb.checked = false);
                     updateSplitButton();
                 } catch (e) {
@@ -714,7 +441,6 @@
                     <div class="stat"><div class="v">${enc}</div><div class="l">Кодировка входа</div></div>
                   </div>`;
 
-                // Параметры (с чекбоксами исключения + нумерация + data-name для поиска)
                 if (a.uniqueParams && a.uniqueParams.length > 0) {
                     $('paramsAccordion').classList.remove('hidden');
                     $('paramsCount').textContent = a.uniqueParams.length;
@@ -733,42 +459,72 @@
                     listHtml += '</ol>';
                     $('paramsContent').innerHTML = listHtml;
                     window.uniqueParams = a.uniqueParams;
-
-                    // Сброс поиска
-                    if ($('paramSearch')) {
-                        $('paramSearch').value = '';
-                        applyParamFilter();
-                    }
+                    if ($('paramSearch')) { $('paramSearch').value = ''; applyParamFilter(); }
                 } else {
                     $('paramsAccordion').classList.add('hidden');
                     window.uniqueParams = null;
-                    if ($('paramSearch')) {
-                        $('paramSearch').value = '';
-                    }
+                    if ($('paramSearch')) $('paramSearch').value = '';
                 }
 
-                // Артефакты
-                if (a.artifacts && a.artifacts.length > 0) {
-                    $('artifactsAccordion').classList.remove('hidden');
-                    $('artifactsCount').textContent = a.artifacts.length;
-                    const rows = a.artifacts.map(art => `
+                if (a.nameFixes && a.nameFixes.length > 0) {
+                    $('nameFixesAccordion').classList.remove('hidden');
+                    $('nameFixesCount').textContent = a.nameFixes.length;
+                    const rows = a.nameFixes.map(n => `
                         <tr>
-                            <td>${esc(artifactTypeLabels[art.type] || art.type)}</td>
-                            <td>${esc(visWs(art.before))}</td>
-                            <td>${esc(visWs(art.after))}</td>
-                            <td class="num">${art.offerCount}</td>
+                            <td>${esc(visWs(n.before))}</td>
+                            <td>${esc(visWs(n.after))}</td>
+                            <td class="num">${n.offerCount}</td>
                         </tr>`).join('');
-                    $('artifactsContent').innerHTML = `
+                    $('nameFixesContent').innerHTML = `
                         <table>
-                            <thead>
-                                <tr><th>Тип артефакта</th><th>Было в файле</th><th>Станет после лечения</th><th class="num">Товаров</th></tr>
-                            </thead>
+                            <thead><tr><th>Было</th><th>Станет</th><th class="num">Товаров</th></tr></thead>
                             <tbody>${rows}</tbody>
                         </table>`;
-                    window.artifactList = a.artifacts;
+                    window.nameFixes = a.nameFixes;
                 } else {
-                    $('artifactsAccordion').classList.add('hidden');
-                    window.artifactList = null;
+                    $('nameFixesAccordion').classList.add('hidden');
+                    window.nameFixes = null;
+                }
+
+                if (a.valueFixes && a.valueFixes.length > 0) {
+                    $('valueFixesAccordion').classList.remove('hidden');
+                    $('valueFixesCount').textContent = a.valueFixes.length;
+                    const rows = a.valueFixes.map(v => `
+                        <tr>
+                            <td>${esc(v.paramName)}</td>
+                            <td>${esc(visWs(v.before))}</td>
+                            <td>${esc(visWs(v.after))}</td>
+                            <td class="num">${v.offerCount}</td>
+                        </tr>`).join('');
+                    $('valueFixesContent').innerHTML = `
+                        <table>
+                            <thead><tr><th>Параметр</th><th>Было</th><th>Станет</th><th class="num">Товаров</th></tr></thead>
+                            <tbody>${rows}</tbody>
+                        </table>`;
+                    window.valueFixes = a.valueFixes;
+                } else {
+                    $('valueFixesAccordion').classList.add('hidden');
+                    window.valueFixes = null;
+                }
+
+                if (a.duplicateCuts && a.duplicateCuts.length > 0) {
+                    $('duplicateCutsAccordion').classList.remove('hidden');
+                    $('duplicateCutsCount').textContent = a.duplicateCuts.length;
+                    const rows = a.duplicateCuts.map(d => `
+                        <tr>
+                            <td>${esc(d.paramName)}</td>
+                            <td>${esc(visWs(d.value))}</td>
+                            <td class="num">${d.cutCount}</td>
+                        </tr>`).join('');
+                    $('duplicateCutsContent').innerHTML = `
+                        <table>
+                            <thead><tr><th>Параметр</th><th>Значение</th><th class="num">Вырезано дублей</th></tr></thead>
+                            <tbody>${rows}</tbody>
+                        </table>`;
+                    window.duplicateCuts = a.duplicateCuts;
+                } else {
+                    $('duplicateCutsAccordion').classList.add('hidden');
+                    window.duplicateCuts = null;
                 }
 
                 let rows = a.rootCategories.map(r => `
@@ -906,10 +662,6 @@
 
                 html += downloadHtml;
                 $('resultContent').innerHTML = html;
-            }
-
-            function esc(s) {
-                return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             }
 })();
     </script>

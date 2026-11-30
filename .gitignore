@@ -3,3 +3,6 @@ bin/
 obj/
 *.user
 *.suo
+.DS_Store
+**/.DS_Store
+.vscode/

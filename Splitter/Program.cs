@@ -62,7 +62,8 @@ app.MapPost("/api/upload", async ([FromForm] IFormFile? file, [FromForm] string?
 
     try
     {
-        var result = Service.Analyze(inputPath, enc);
+        // Третий аргумент dir — для записи memory.json (память по файлу)
+        var result = Service.Analyze(inputPath, enc, dir);
         await File.WriteAllTextAsync(Path.Combine(dir, "encoding.txt"), enc.WebName);
         return Results.Json(new { sessionId, encoding = enc.WebName, analysis = result });
     }
