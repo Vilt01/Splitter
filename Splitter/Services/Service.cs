@@ -11,6 +11,13 @@ namespace Splitter.Services;
 
 public static class Service
 {
+    // Beta 2.1 (M2): защитные потолки памяти.
+    // ValueCardinalityCap — максимум уникальных значений на параметр для памяти значений;
+    // при превышении параметр помечается высококардинальным и исключается из BuildValueMemory.
+    // ReportKeyCap — максимум уникальных ключей в словарях отчётов (существующие ключи досчитываются).
+    private const int ValueCardinalityCap = 5000;
+    private const int ReportKeyCap = 100_000;
+
     public static Encoding DetectEncoding(string filePath)
     {
         using var fs = File.OpenRead(filePath);
@@ -93,13 +100,8 @@ public static class Service
     // ===== Канонизация <param name="..."> и значений =========
     // =========================================================
 
-    // Словарь единиц измерения. OrdinalIgnoreCase — сравнение регистронезависимое.
-    // Кириллический °С → латинский °C (унификация).
-    // ВНИМАНИЕ: милли/мега-пары (мВт/МВт, мВ/МВ, мА/МА) обрабатываются через TryResolveUnit,
-    // который сохраняет регистр первой буквы исходного текста.
     private static readonly Dictionary<string, string> UnitsDict = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Строчные по стандарту
         ["кг"] = "кг",
         ["г"] = "г",
         ["т"] = "т",
@@ -119,7 +121,6 @@ public static class Service
         ["кв.мм"] = "кв.мм",
         ["куб. м/ч"] = "куб. м/ч",
         ["кгс/см2"] = "кгс/см2",
-        // С заглавной / смешанный регистр
         ["Вт"] = "Вт",
         ["кВт"] = "кВт",
         ["МВт"] = "МВт",
@@ -138,14 +139,10 @@ public static class Service
         ["DIN"] = "DIN",
         ["SAE"] = "SAE",
         ["IP"] = "IP",
-        // Кириллическая °С → латинский °C (унификация)
         ["°С"] = "°C",
-        // Beta 2: градус как самостоятельная единица (углы)
         ["°"] = "°",
     };
 
-    // Белый список сокращений СЕРЕДИНЫ строки (для NormalizeUnits).
-    // Точка в этих сокращениях сохраняется, разделитель перед единицей не подменяется.
     private static readonly HashSet<string> WhiteListAbbr = new(StringComparer.OrdinalIgnoreCase)
     {
         "кв.", "куб.", "макс.", "мин.", "ном.", "об.", "шт.", "сек.",
@@ -153,16 +150,11 @@ public static class Service
         "мес.", "град.", "л.с.", "гр."
     };
 
-    // Узкий список сокращений КОНЦА строки (для EndsWithLegalAbbr в CleanEdges).
-    // Только те, что в реальных прайсах действительно пишутся с точкой в конце названия.
-    // Здесь НЕТ "диаметр.", "об.", "мин.", "макс.", "ном.", "кв.", "куб.", "пропуск.",
-    // "вкл.", "выкл." — иначе точка заражает десятки обычных параметров.
     private static readonly HashSet<string> EndLegalAbbr = new(StringComparer.OrdinalIgnoreCase)
     {
         "шт.", "мес.", "град.", "л.с.", "гр.", "сек.", "внутр.", "внешн."
     };
 
-    // Технические аббревиатуры, сохраняемые при CAPS→нормальном регистре
     private static readonly HashSet<string> TechAbbr = new(StringComparer.Ordinal)
     {
         "НАКС", "AWS", "LED", "USB", "LCD", "TIG", "MIG", "MMA", "AC/DC", "Wi-Fi",
@@ -170,37 +162,18 @@ public static class Service
         "СИЗ", "МП", "ВД", "НД", "ХХ", "КНР", "РФ", "ЕС"
     };
 
-    // Пытается разрешить единицу измерения с учётом милли/мега-пар.
-    // Для мВт/МВт, мВ/МВ, мА/МА сохраняется регистр первой буквы исходного текста.
     private static bool TryResolveUnit(string rawUnit, out string canonical)
     {
         canonical = "";
         if (string.IsNullOrEmpty(rawUnit)) return false;
         var lower = rawUnit.ToLowerInvariant();
-        if (lower == "мвт")
-        {
-            canonical = rawUnit[0] == 'м' ? "мВт" : "МВт";
-            return true;
-        }
-        if (lower == "мв")
-        {
-            canonical = rawUnit[0] == 'м' ? "мВ" : "МВ";
-            return true;
-        }
-        if (lower == "ма")
-        {
-            canonical = rawUnit[0] == 'м' ? "мА" : "МА";
-            return true;
-        }
-        if (UnitsDict.TryGetValue(rawUnit, out var dictVal))
-        {
-            canonical = dictVal;
-            return true;
-        }
+        if (lower == "мвт") { canonical = rawUnit[0] == 'м' ? "мВт" : "МВт"; return true; }
+        if (lower == "мв") { canonical = rawUnit[0] == 'м' ? "мВ" : "МВ"; return true; }
+        if (lower == "ма") { canonical = rawUnit[0] == 'м' ? "мА" : "МА"; return true; }
+        if (UnitsDict.TryGetValue(rawUnit, out var dictVal)) { canonical = dictVal; return true; }
         return false;
     }
 
-    // Проверяет, заканчивается ли строка легальным КОНЕЧНЫМ сокращением из EndLegalAbbr.
     private static bool EndsWithLegalAbbr(string s)
     {
         if (string.IsNullOrEmpty(s)) return false;
@@ -217,9 +190,6 @@ public static class Service
         return false;
     }
 
-    // Ступень 1 — очистка невидимых символов и мусора в начале/конце.
-    // Точка в конце сохраняется ТОЛЬКО если строка заканчивается конечным сокращением
-    // из узкого EndLegalAbbr (шт., мес., град., л.с., гр., сек., внутр., внешн.).
     private static string CleanEdges(string raw)
     {
         var sb = new StringBuilder(raw.Length);
@@ -234,7 +204,6 @@ public static class Service
         var s = sb.ToString().Trim();
         s = s.TrimStart('.', ',', ':', ';', '!', '?', '…', '-', '–', '—', '*', '•', '/', '\\', ' ');
         s = s.TrimEnd(' ', '\t');
-        // Сохраняем точку, только если хвост без точек — легальное конечное сокращение.
         var withoutDots = s.TrimEnd('.');
         if (EndsWithLegalAbbr(withoutDots + "."))
         {
@@ -247,7 +216,6 @@ public static class Service
         return s;
     }
 
-    // Ступень 2 — хирургическая нормализация середины
     private static string NormalizeMiddle(string s)
     {
         var sb = new StringBuilder(s.Length);
@@ -279,16 +247,9 @@ public static class Service
         return s;
     }
 
-    // Ступень 3 — единицы измерения.
-    //   Шаг A — починка ошибочного разделителя . : ; перед единицей (TryResolveUnit).
-    //           WhiteListAbbr (СЕРЕДИНА) по-прежнему защищает кв.мм, куб. м/ч, макс. давл.
-    //   Шаг B — для каждого сегмента после ПЕРВОЙ запятой проверяем единицу перед скобкой
-    //           и приводим её к каноническому виду.
     private static string NormalizeUnits(string s)
     {
         if (string.IsNullOrEmpty(s)) return s;
-
-        // ---- Шаг A: починка ошибочного разделителя ----
         bool changed = true;
         int guard = 0;
         while (changed && guard++ < 50)
@@ -309,16 +270,10 @@ public static class Service
                 if (unit == null || !TryResolveUnit(unit, out var norm)) continue;
                 var head = s.Substring(0, i).TrimEnd();
                 var rebuilt = head + ", " + norm + suffix + remainder;
-                if (rebuilt != s)
-                {
-                    s = rebuilt;
-                    changed = true;
-                }
+                if (rebuilt != s) { s = rebuilt; changed = true; }
                 break;
             }
         }
-
-        // ---- Шаг B: канонический регистр единиц в сегментах после первой запятой ----
         var segments = s.Split(',');
         if (segments.Length <= 1) return s;
         var sb = new StringBuilder(s.Length);
@@ -342,11 +297,7 @@ public static class Service
                     unitPart = core.Substring(0, parenIdx).TrimEnd();
                     parenPart = " " + core.Substring(parenIdx);
                 }
-                else
-                {
-                    unitPart = core;
-                    parenPart = "";
-                }
+                else { unitPart = core; parenPart = ""; }
                 if (unitPart.Length > 0 && TryResolveUnit(unitPart, out var norm))
                     core = norm + parenPart;
             }
@@ -355,7 +306,6 @@ public static class Service
         return sb.ToString();
     }
 
-    // Разбирает хвост после ошибочного разделителя на (единица, скобочный суффикс, остаток).
     private static (string? Unit, string Suffix, string Remainder) ParseUnitSegment(string tail)
     {
         if (string.IsNullOrEmpty(tail)) return (null, "", "");
@@ -387,20 +337,15 @@ public static class Service
                 var restBody = after.Substring(1).TrimStart();
                 if (restBody.Length > 0) remainder = ", " + restBody;
             }
-            else if (after.Length > 0)
-            {
-                remainder = " " + after;
-            }
+            else if (after.Length > 0) remainder = " " + after;
         }
         return (unit.Length > 0 ? unit : null, suffix, remainder);
     }
 
-    // Ступень 4 — регистр основной части до последней запятой
     private static string NormalizeMainCase(string s)
     {
         var idx = s.LastIndexOf(", ", StringComparison.Ordinal);
-        if (idx < 0)
-            return ApplyCase(s);
+        if (idx < 0) return ApplyCase(s);
         var main = s.Substring(0, idx);
         var tail = s.Substring(idx);
         return ApplyCase(main) + tail;
@@ -419,13 +364,10 @@ public static class Service
                 if (!char.IsUpper(c)) { allUpper = false; break; }
             }
         }
-        if (hasLetters && allUpper)
-            return ToNormalCasePreserveTech(s);
+        if (hasLetters && allUpper) return ToNormalCasePreserveTech(s);
         return UppercaseFirst(s);
     }
 
-    // Поднимает первую букву. Префикс сохраняется (важно для 2-уровневый, 3-фазный).
-    // Если буква стоит сразу после цифры (4х4) — регистр не поднимаем.
     private static string UppercaseFirst(string s)
     {
         for (int i = 0; i < s.Length; i++)
@@ -441,10 +383,6 @@ public static class Service
         return s;
     }
 
-    // Нормализует одно слово, сохраняя:
-    //  - аббревиатуры из TechAbbr (включая составные через /: ГОСТ/ТУ)
-    //  - коды вида IP23S, M12 (буква+цифра+...)
-    //  - слова из заглавных латинских букв (B-LEVEL, AC-DC)
     private static string NormalizeWordPreserveTech(string word)
     {
         if (string.IsNullOrEmpty(word)) return word;
@@ -482,7 +420,6 @@ public static class Service
     // ===== Beta 2 — А. Гомоглифы латиница ↔ кириллица ========
     // =========================================================
 
-    // Карта латинских букв-двойников кириллицы (только визуально идентичные).
     private static readonly Dictionary<char, char> HomoglyphMap = new()
     {
         ['A'] = 'А',
@@ -505,37 +442,37 @@ public static class Service
         ['y'] = 'у'
     };
 
-    // Жёсткая защита: латинские токены/маркировки не трогаем даже вплотную к кириллице.
-    // Чистые латинские токены дополнительно защищены самим правилом соседства.
-    private static readonly string[] HomoglyphProtectedTokens =
-    {
-        "MIG", "MMA", "TIG", "AWS", "LED", "USB", "LCD", "AC/DC", "Wi-Fi",
-        "LH", "DIN", "IP", "WR", "CO2", "Ar"
-    };
-
-    // Метрическая резьба: [M/М]{12|14|15|16|20|22}[x/X/х/Х/*]шаг -> М16х1,5
-    // (кириллические М и х, точка в шаге -> запятая).
+    // m5: метрические резьбы M4…M36 -> М{размер}х{шаг} (кириллические М и х, точка в шаге -> запятая).
     private static readonly Regex MetricThreadRegex = new(
-        @"(?<![A-Za-zА-Яа-яЁё0-9])[MМ](12|14|15|16|20|22)\s*[xXхХ*]\s*(\d+(?:[.,]\d+)?)(?!\d)",
+        @"(?<![A-Za-zА-Яа-яЁё0-9])[MМ](3[0-6]|[12][0-9]|[4-9])\s*[xXхХ*]\s*(\d+(?:[.,]\d+)?)(?!\d)",
         RegexOptions.Compiled);
 
-    private static bool IsCyrillicLetter(char c) =>
-        (c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё';
+    // C1: ремонт уже сломанных батареек — кириллическая С перед R и 3–4 цифрами -> латинская CR.
+    private static readonly Regex BatteryCodeRegex = new(
+        @"(?<![A-Za-zА-Яа-яЁё0-9])[CС]R(?=\d{3,4}(?!\d))", RegexOptions.Compiled);
 
-    // Санитайзер гомоглифов:
-    //  Шаг 1 — канонизация метрических резьб (М16х1,5).
-    //  Шаг 2 — латинская буква -> кириллическая ТОЛЬКО при непосредственном кириллическом
-    //          соседе (i-1 или i+1), до 3 проходов до стабилизации (MПa -> МПа, Cварка -> Сварка).
-    // Вызывается в CanonizeName, CanonizeValue и SemanticKey.
+    private static bool IsCyrillicLetter(char c) => (c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё';
+    private static bool IsLatinLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+
+    // Санитайзер гомоглифов (Beta 2.1):
+    //  Шаг 1 — метрические резьбы (guard по M/М) + ремонт батареек (guard по R).
+    //  Шаг 2 — латинская буква -> кириллическая ТОЛЬКО при кириллическом соседе (i-1/i+1), до 3 проходов.
+    //  C1(б): любой непрерывный пробег из >=2 латинских букв защищается целиком — это закрывает
+    //         коды (CR2032, XLR3), бренды (BOSCH) и материалы (PP, PE, PH), а также все токены
+    //         старого защищённого списка (MIG/MMA/TIG/CO2/Ar/IP/WR/LH/DIN/AC-DC/Wi-Fi).
+    //         Целевые смешанные опечатки спеки (Cварка, KВт, MПa) имеют пробег длиной 1 -> лечатся.
     private static string FixHomoglyphs(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return raw;
+        var s = raw;
 
-        // Шаг 1 — метрические резьбы.
-        var s = MetricThreadRegex.Replace(raw, m =>
-            "М" + m.Groups[1].Value + "х" + m.Groups[2].Value.Replace('.', ','));
+        if (s.Contains('M') || s.Contains('М'))
+            s = MetricThreadRegex.Replace(s, m =>
+                "М" + m.Groups[1].Value + "х" + m.Groups[2].Value.Replace('.', ','));
 
-        // Быстрый выход: нет ни одного латинского двойника — строка уже чистая.
+        if (s.Contains('R'))
+            s = BatteryCodeRegex.Replace(s, "CR");
+
         bool hasCandidate = false;
         foreach (var c in s)
         {
@@ -543,37 +480,37 @@ public static class Service
         }
         if (!hasCandidate) return s;
 
-        // Шаг 2 — кириллическое соседство, до 3 проходов.
         for (int pass = 0; pass < 3; pass++)
         {
-            // Маска защищённых зон (точные вхождения латинских маркировок).
+            // Маска защиты: пробеги из >=2 латинских букв.
             bool[]? protect = null;
-            foreach (var token in HomoglyphProtectedTokens)
+            int i = 0;
+            while (i < s.Length)
             {
-                int pos = 0;
-                while ((pos = s.IndexOf(token, pos, StringComparison.Ordinal)) >= 0)
+                if (IsLatinLetter(s[i]))
                 {
-                    protect ??= new bool[s.Length];
-                    for (int j = pos; j < pos + token.Length; j++) protect[j] = true;
-                    pos += token.Length;
+                    int j = i;
+                    while (j < s.Length && IsLatinLetter(s[j])) j++;
+                    if (j - i >= 2)
+                    {
+                        protect ??= new bool[s.Length];
+                        for (int k = i; k < j; k++) protect[k] = true;
+                    }
+                    i = j;
                 }
+                else i++;
             }
 
             var sb = new StringBuilder(s.Length);
             bool changed = false;
-            for (int i = 0; i < s.Length; i++)
+            for (int k = 0; k < s.Length; k++)
             {
-                var c = s[i];
-                if ((protect == null || !protect[i]) && HomoglyphMap.TryGetValue(c, out var repl))
+                var c = s[k];
+                if ((protect == null || !protect[k]) && HomoglyphMap.TryGetValue(c, out var repl))
                 {
-                    bool leftCyr = i > 0 && IsCyrillicLetter(s[i - 1]);
-                    bool rightCyr = i + 1 < s.Length && IsCyrillicLetter(s[i + 1]);
-                    if (leftCyr || rightCyr)
-                    {
-                        sb.Append(repl);
-                        changed = true;
-                        continue;
-                    }
+                    bool leftCyr = k > 0 && IsCyrillicLetter(s[k - 1]);
+                    bool rightCyr = k + 1 < s.Length && IsCyrillicLetter(s[k + 1]);
+                    if (leftCyr || rightCyr) { sb.Append(repl); changed = true; continue; }
                 }
                 sb.Append(c);
             }
@@ -583,7 +520,6 @@ public static class Service
         return s;
     }
 
-    // Публичная точка канонизации имени
     public static string CanonizeName(string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
@@ -600,43 +536,38 @@ public static class Service
     // ===== Beta 2 — Б/В. Типографика и регистр значений ======
     // =========================================================
 
-    // URL-обход: значения-ссылки не преобразуем вообще.
     private static bool IsUrlValue(string s) =>
         s.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
         s.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    // Трубная резьба G: "G 3/4", "G 3/4\"", "G3/4\"" -> G3/4 (кавычка только вплотную).
-    private static readonly Regex PipeThreadRegex = new(@"\bG\s*(\d+/\d+)""?", RegexOptions.Compiled);
-    // Маркировка W: "W 21,8" -> W21,8.
+    // m6: трубная резьба G/g -> G3/4 (кавычка только вплотную).
+    private static readonly Regex PipeThreadRegex = new(@"\b[Gg]\s*(\d+/\d+)""?", RegexOptions.Compiled);
     private static readonly Regex WMarkingRegex = new(@"\bW\s+(?=\d)", RegexOptions.Compiled);
-    // Маркировка LH: "14 LH" -> 14LH.
     private static readonly Regex LhMarkingRegex = new(@"(\d)\s+LH\b", RegexOptions.Compiled);
-    // Дефис: пробелы убираем ТОЛЬКО если слева цифра, а справа буквенно-цифровая маркировка
-    // (21,8- 14LH -> 21,8-14LH). Диапазоны 1100 - 1900 и унарный минус не трогаются:
-    // справа обязана быть латинская буква (сразу или после цифр маркировки).
+    // M1: пробелы у дефиса убираем ТОЛЬКО если слева цифра, а справа ЗАГЛАВНАЯ латинская маркировка
+    // (21,8- 14LH -> 21,8-14LH). Диапазоны с латинской единицей (10 - 20mm) и унарный минус не трогаются.
     private static readonly Regex MarkingHyphenRegex = new(
-        @"(?<=\d)\s*-\s*(?=\d+[A-Za-z]|[A-Za-z])", RegexOptions.Compiled);
+        @"(?<=\d)\s*-\s*(?=\d+[A-Z]|[A-Z])", RegexOptions.Compiled);
 
     private static string FixValueTypography(string s)
     {
         if (string.IsNullOrEmpty(s)) return s;
         if (IsUrlValue(s)) return s;
-        s = s.Replace('\u2033', '"');                    // дюймовый двойной штрих -> "
-        s = PipeThreadRegex.Replace(s, "G$1");           // G 3/4" -> G3/4
-        s = WMarkingRegex.Replace(s, "W");               // W 21,8 -> W21,8
-        s = LhMarkingRegex.Replace(s, "$1LH");           // 14 LH -> 14LH
-        s = MarkingHyphenRegex.Replace(s, "-");          // 21,8- 14LH -> 21,8-14LH
+        s = s.Replace('\u2033', '"');
+        s = PipeThreadRegex.Replace(s, "G$1");
+        s = WMarkingRegex.Replace(s, "W");
+        s = LhMarkingRegex.Replace(s, "$1LH");
+        s = MarkingHyphenRegex.Replace(s, "-");
         return s;
     }
 
-    // Поднимает ТОЛЬКО первую букву значения, если оно начинается с буквы
-    // или с открывающей кавычки (", «) + буквы. Цифры, дефис, спецсимволы, URL — не трогаем.
+    // m6: подъём первой буквы после открывающей кавычки ", « или „.
     private static string UppercaseValueFirst(string s)
     {
         if (string.IsNullOrEmpty(s)) return s;
         if (IsUrlValue(s)) return s;
         int i = 0;
-        if (s[0] == '"' || s[0] == '«')
+        if (s[0] == '"' || s[0] == '«' || s[0] == '„')
         {
             if (s.Length < 2 || !char.IsLetter(s[1])) return s;
             i = 1;
@@ -650,8 +581,6 @@ public static class Service
         return s.Substring(0, i) + char.ToUpperInvariant(c) + s.Substring(i + 1);
     }
 
-    // Ступень 5 — канонизация значения (Beta 2: полный конвейер очистки).
-    // Порядок: базовая чистка пробелов/невидимых -> URL-обход -> гомоглифы -> типографика -> регистр.
     public static string CanonizeValue(string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
@@ -667,11 +596,7 @@ public static class Service
             {
                 if (!lastWasSpace) { sb.Append(' '); lastWasSpace = true; }
             }
-            else
-            {
-                sb.Append(ch);
-                lastWasSpace = false;
-            }
+            else { sb.Append(ch); lastWasSpace = false; }
         }
         var s = sb.ToString().Trim();
         if (s.Length == 0) return "";
@@ -679,12 +604,11 @@ public static class Service
         s = FixHomoglyphs(s);
         s = FixValueTypography(s);
         s = UppercaseValueFirst(s);
+        // m1: висячие запятая/точка с запятой в конце (точку НЕ трогаем — град., гр. целы; URL уже отсеян).
+        s = s.TrimEnd(',', ';', ' ');
         return s.Trim();
     }
 
-    // Смысловой ключ для группировки памяти.
-    // Хвост-единица разрешается через TryResolveUnit — милли/мега-пары не склеиваются.
-    // Beta 2: гомоглифы чинятся ДО группировки, чтобы MПa и МПа попали в одну группу.
     private static string SemanticKey(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
@@ -700,11 +624,7 @@ public static class Service
             {
                 if (!lastSpace) { sb.Append(' '); lastSpace = true; }
             }
-            else
-            {
-                sb.Append(ch);
-                lastSpace = false;
-            }
+            else { sb.Append(ch); lastSpace = false; }
         }
         var s = sb.ToString().Trim();
         s = FixHomoglyphs(s);
@@ -745,7 +665,6 @@ public static class Service
         return hasLetters;
     }
 
-    // Строит память по файлу: группировка по SemanticKey + голосование по 4 приоритетам.
     private static Dictionary<string, string> BuildMemory(Dictionary<string, int> rawCounts)
     {
         var groups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -766,10 +685,10 @@ public static class Service
                 {
                     var canon = CanonizeName(raw);
                     int score = 0;
-                    if (HasCommaBeforeUnit(canon)) score += 10000;        // Приоритет 1
-                    if (!IsAllCaps(raw)) score += 1000;                   // Приоритет 2
-                    if (!canon.EndsWith(".")) score += 500;               // Бонус: чистый хвост без точки
-                    score += rawCounts.GetValueOrDefault(raw, 0);         // Приоритет 3
+                    if (HasCommaBeforeUnit(canon)) score += 10000;
+                    if (!IsAllCaps(raw)) score += 1000;
+                    if (!canon.EndsWith(".")) score += 500;
+                    score += rawCounts.GetValueOrDefault(raw, 0);
                     return (raw, canon, score);
                 })
                 .OrderByDescending(x => x.score)
@@ -786,9 +705,6 @@ public static class Service
     // ===== Beta 2 — Г. Перенос единицы из значения в имя =====
     // =========================================================
 
-    // Белый список физических эквивалентов ОДНОЙ величины.
-    // РЕГИСТРОЗАВИСИМЫЙ (Ordinal): мВт (милливатты) НЕ смешиваются с МВт (мегаватты),
-    // граммы (гр./г) НЕ смешиваются с килограммами (кг).
     private static readonly Dictionary<string, string> UnitSynonyms = new(StringComparer.Ordinal)
     {
         ["°"] = "°",
@@ -827,16 +743,13 @@ public static class Service
         ["l/m"] = "л/мин",
     };
 
-    // Значение целиком = <число или диапазон> <единица-синоним>: 150 град. | 20 кВт | 1000-1900 *С
     private static readonly Regex UnitTransferValueRegex = new(
         @"^(?<num>-?\d+(?:[.,]\d+)?(?:\s*[-–—]\s*-?\d+(?:[.,]\d+)?)?)\s+(?<unit>\S+)$",
         RegexOptions.Compiled);
 
-    // Строит карту переноса из канонических имён памяти: база -> "база, единица".
-    // Принимаются ТОЛЬКО чистые формы "база, единица" (без скобочных хвостов),
-    // чтобы не переносить значение в вариант вида "Давление, бар (макс.)".
-    // Если у одной базы встречаются 2 разные единицы — база помечается неоднозначной
-    // и перенос для неё запрещается.
+    // m3: нормализация пробелов/тире в уже подтверждённом числовом диапазоне после переноса.
+    private static readonly Regex RangeHyphenRegex = new(@"\s*[-–—]\s*", RegexOptions.Compiled);
+
     private static Dictionary<string, string> BuildUnitTransferMap(Dictionary<string, string> memory)
     {
         var baseUnit = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -867,16 +780,11 @@ public static class Service
         return map;
     }
 
-    // Автоперенос единицы из значения в название при СТРОГОЙ физической эквивалентности:
-    // ("Угол изгиба горелки", "150 град.") -> ("Угол изгиба горелки, °", "150").
-    // Не срабатывает: имя уже с единицей; базы нет в карте (неоднозначность);
-    // значение не матчится целиком; единица значения не эквивалентна единице эталона.
     private static (string Name, string Value) TryUnitTransfer(
         string name, string value, Dictionary<string, string> unitMap)
     {
         if (name.Length == 0 || value.Length == 0 || unitMap.Count == 0) return (name, value);
 
-        // Имя уже несёт единицу — перенос не нужен.
         var idx = name.LastIndexOf(", ", StringComparison.Ordinal);
         if (idx >= 0)
         {
@@ -897,7 +805,8 @@ public static class Service
         if (!TryResolveUnit(full.Substring(fullIdx + 2), out var refUnit)) return (name, value);
         if (!string.Equals(valueUnit, refUnit, StringComparison.Ordinal)) return (name, value);
 
-        return (full, m.Groups["num"].Value);
+        var num = RangeHyphenRegex.Replace(m.Groups["num"].Value, "-");
+        return (full, num);
     }
 
     // =========================================================
@@ -908,11 +817,9 @@ public static class Service
     private static readonly Regex SlashSepRegex = new(@"\s*/\s*", RegexOptions.Compiled);
     private static readonly Regex CommaSpaceSepRegex = new(@",\s+", RegexOptions.Compiled);
     private static readonly Regex NonDecimalCommaRegex = new(@"(?<!\d),(?!\d)", RegexOptions.Compiled);
+    private static readonly Regex PipeSpaceRegex = new(@"\s*\|\s*", RegexOptions.Compiled);
     private static readonly Regex MultiSpaceRegex = new(@"\s+", RegexOptions.Compiled);
 
-    // Ключ группировки значений: нижний регистр, без кавычек, разделители перечисления
-    // (, и /) сведены к единому "|". Десятичная запятая между цифрами (6,9) сохраняется
-    // и НЕ приравнивается к слэшу (6/9).
     private static string ValueGroupKey(string value)
     {
         var s = value.ToLowerInvariant();
@@ -920,6 +827,7 @@ public static class Service
         s = SlashSepRegex.Replace(s, "|");
         s = CommaSpaceSepRegex.Replace(s, "|");
         s = NonDecimalCommaRegex.Replace(s, "|");
+        s = PipeSpaceRegex.Replace(s, "|");        // m2: пробелы вокруг единого разделителя
         s = MultiSpaceRegex.Replace(s, " ").Trim();
         return s;
     }
@@ -935,11 +843,6 @@ public static class Service
         return false;
     }
 
-    // Строит память значений: канонический параметр -> очищенное значение -> эталон.
-    // Приоритеты выбора эталона в группе:
-    //   1) более высокая частота в файле;
-    //   2) при равной частоте для перечислений — вариант со слэшем /;
-    //   3) вариант без лишних кавычек и более короткий.
     private static Dictionary<string, Dictionary<string, string>> BuildValueMemory(
         Dictionary<string, Dictionary<string, int>> valueCounts)
     {
@@ -981,12 +884,7 @@ public static class Service
     // =========================================================
     // ===== Beta 2 — ЕДИНЫЙ РЕЗОЛВЕР ResolveParam =============
     // =========================================================
-    // Единственная точка входа канонизации пары (имя, значение).
-    // Вызывается в Analyze (Проход 3), PatchOfferElement и WriteOfferStreaming,
-    // поэтому статистика Шага 2 и содержимое ZIP-архивов совпадают на 100%.
-    // Конвейер: память имён (с гомоглифами внутри CanonizeName) -> очистка значения
-    // (пробелы -> URL-обход -> гомоглифы -> типографика -> регистр) -> перенос единицы
-    // -> память значений. Дедуп (Name, Value) выполняется на вызывающей стороне.
+
     private static (string Name, string Value) ResolveParam(
         string? rawName, string? rawValue,
         Dictionary<string, string> memory,
@@ -1102,13 +1000,12 @@ public static class Service
         }
         catch { /* вспомогательный артефакт, сбой записи не критичен */ }
 
-        // === Beta 2: карта переноса единиц из канонических имён памяти ===
         var unitMap = BuildUnitTransferMap(memory);
 
         // === Проход 2b: статистика очищенных значений (для памяти значений) ===
-        // ResolveParam вызывается с ПУСТОЙ памятью значений — пары (имя, значение)
-        // здесь ровно те же, что получатся на Шаге 3 до финального сведения эталонов.
+        // M2: per-param порог уникальных значений; высококардинальные параметры отключаем.
         var valueCounts = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        var highCardinality = new HashSet<string>(StringComparer.Ordinal);
         var emptyValueMap = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         using (var fs = File.OpenRead(filePath))
         using (var sr = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true))
@@ -1127,9 +1024,17 @@ public static class Service
                         if (string.IsNullOrEmpty(rawName)) continue;
                         var (rName, rValue) = ResolveParam(rawName, p.Value, memory, unitMap, emptyValueMap);
                         if (rName.Length == 0 || rValue.Length == 0 || IsUrlValue(rValue)) continue;
+                        if (highCardinality.Contains(rName)) continue;
                         if (!valueCounts.TryGetValue(rName, out var vc))
                             valueCounts[rName] = vc = new Dictionary<string, int>(StringComparer.Ordinal);
-                        vc[rValue] = vc.GetValueOrDefault(rValue) + 1;
+                        if (vc.TryGetValue(rValue, out var cnt)) { vc[rValue] = cnt + 1; continue; }
+                        if (vc.Count >= ValueCardinalityCap)
+                        {
+                            valueCounts.Remove(rName);
+                            highCardinality.Add(rName);
+                            continue;
+                        }
+                        vc[rValue] = 1;
                     }
                     continue;
                 }
@@ -1152,6 +1057,7 @@ public static class Service
         catch { /* вспомогательный артефакт, сбой записи не критичен */ }
 
         // === Проход 3: статистика с памятью (единый ResolveParam) ===
+        // M2: потолок уникальных ключей отчётов; существующие ключи досчитываются всегда.
         var nameFixes = new Dictionary<(string Before, string After), int>();
         var valueFixes = new Dictionary<(string Param, string Before, string After), int>();
         var duplicateCuts = new Dictionary<(string Param, string Value), int>();
@@ -1199,13 +1105,22 @@ public static class Service
                         {
                             var pkey = (canonName, canonValue);
                             if (!seenParams.Add(pkey))
-                                duplicateCuts[pkey] = duplicateCuts.GetValueOrDefault(pkey) + 1;
+                            {
+                                if (duplicateCuts.TryGetValue(pkey, out var cnt)) duplicateCuts[pkey] = cnt + 1;
+                                else if (duplicateCuts.Count < ReportKeyCap) duplicateCuts[pkey] = 1;
+                            }
                         }
                     }
                     foreach (var key in perOfferNameFixes)
-                        nameFixes[key] = nameFixes.GetValueOrDefault(key) + 1;
+                    {
+                        if (nameFixes.TryGetValue(key, out var cnt)) nameFixes[key] = cnt + 1;
+                        else if (nameFixes.Count < ReportKeyCap) nameFixes[key] = 1;
+                    }
                     foreach (var key in perOfferValueFixes)
-                        valueFixes[key] = valueFixes.GetValueOrDefault(key) + 1;
+                    {
+                        if (valueFixes.TryGetValue(key, out var cnt)) valueFixes[key] = cnt + 1;
+                        else if (valueFixes.Count < ReportKeyCap) valueFixes[key] = 1;
+                    }
                     var catIdStr = el.Element("categoryId")?.Value.Trim();
                     int? catId = int.TryParse(catIdStr, out var c) ? c : null;
                     var priceEl = el.Element("price");
@@ -1301,7 +1216,6 @@ public static class Service
             catch { /* fallback — пустая память */ }
         }
 
-        // Beta 2: карта переноса единиц (fallback — пустая, обратная совместимость).
         var unitMap = new Dictionary<string, string>(StringComparer.Ordinal);
         var unitMapPath = Path.Combine(outputDir, "unitmap.json");
         if (File.Exists(unitMapPath))
@@ -1315,7 +1229,6 @@ public static class Service
             catch { /* fallback — пустая карта переноса */ }
         }
 
-        // Beta 2: память значений (fallback — пустая, обратная совместимость).
         var valueMap = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var valueMapPath = Path.Combine(outputDir, "valuemap.json");
         if (File.Exists(valueMapPath))
@@ -1561,7 +1474,8 @@ public static class Service
                         using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
                         {
                             offerReader.MoveToContent();
-                            WriteOfferStreaming(writer, offerReader, options, applyPatches, excludedNorm, memory,
+                            // m4: корневые офферы уже пропатчены (applyPatches) -> повторный ResolveParam пропускаем.
+                            WriteOfferStreaming(writer, offerReader, options, applyPatches, applyPatches, excludedNorm, memory,
                                 unitMap, valueMap, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
                         }
                     }
@@ -1592,7 +1506,8 @@ public static class Service
                         using (var offerReader = XmlReader.Create(srOffer, ReaderSettings()))
                         {
                             offerReader.MoveToContent();
-                            WriteOfferStreaming(writer, offerReader, options, applyPatches, excludedNorm, memory,
+                            // m4: сироты НЕ проходят PatchOfferElement -> лечатся здесь (alreadyPatched = false).
+                            WriteOfferStreaming(writer, offerReader, options, applyPatches, false, excludedNorm, memory,
                                 unitMap, valueMap, hasExistingQty, hasDefaultPrice, hasDefaultQty, hasQtyTag);
                         }
                     }
@@ -1764,7 +1679,7 @@ public static class Service
 
     private static void WriteOfferStreaming(
         XmlWriter writer, XmlReader reader, SplitOptions options,
-        bool applyPatches, HashSet<string>? excludedNorm,
+        bool applyPatches, bool alreadyPatched, HashSet<string>? excludedNorm,
         Dictionary<string, string> memory,
         Dictionary<string, string> unitMap,
         Dictionary<string, Dictionary<string, string>> valueMap,
@@ -1812,7 +1727,17 @@ public static class Service
                         try { reader.Skip(); } catch { }
                         continue;
                     }
-                    var (canonName, canonValue) = ResolveParam(rawName, content, memory, unitMap, valueMap);
+                    string canonName, canonValue;
+                    if (alreadyPatched)
+                    {
+                        // m4: оффер уже прошёл PatchOfferElement — имя/значение канонические, не резолвим повторно.
+                        canonName = rawName;
+                        canonValue = content;
+                    }
+                    else
+                    {
+                        (canonName, canonValue) = ResolveParam(rawName, content, memory, unitMap, valueMap);
+                    }
                     if (string.IsNullOrEmpty(canonName)) continue;
                     if (excludedNorm!.Contains(canonName)) continue;
                     if (!seenParams!.Add((canonName, canonValue))) continue;
